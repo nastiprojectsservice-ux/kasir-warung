@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kasir Warung</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f6b47">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: sans-serif; margin: 0; background: #f3f6f4; color: #17261f; }
+  header { background: #0f6b47; color: #fff; padding: 16px; font-size: 20px; font-weight: bold; }
+  nav { display: flex; background: #fff; border-bottom: 1px solid #cdd8d2; }
+  nav button { flex: 1; border: 0; background: none; color: #17261f; padding: 14px 4px; font-size: 14px; }
+  nav button.aktif { border-bottom: 4px solid #0f6b47; font-weight: bold; }
+  main { padding: 16px; }
+  input, select, form button { width: 100%; padding: 12px; margin-bottom: 8px; font-size: 16px; border: 1px solid #aebdb5; border-radius: 6px; }
+  form button { background: #0f6b47; color: #fff; border: 0; font-weight: bold; }
+  ul { list-style: none; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid #cdd8d2; }
+  li span { flex: 1; }
+  li button { padding: 8px 12px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>Kasir Warung</header>
+<nav>
+  <button data-hal="barang" class="aktif">Daftar Barang</button>
+  <button data-hal="transaksi">Transaksi</button>
+  <button data-hal="riwayat">Riwayat</button>
+</nav>
+<main>
+  <section id="barang">
+    <form id="formBarang">
+      <input id="nama" placeholder="Nama barang" required>
+      <input id="harga" type="number" min="1" placeholder="Harga jual (Rp)" required>
+      <select id="satuan">
+        <option>pcs</option><option>bungkus</option><option>kg</option>
+        <option>liter</option><option>renteng</option><option>dus</option>
+      </select>
+      <button id="tombolSimpan">Tambah barang</button>
+    </form>
+    <input id="cari" placeholder="Cari barang">
+    <ul id="daftar"></ul>
+  </section>
+  <section id="transaksi" hidden>
+    <form id="formItem">
+      <select id="pilih" required></select>
+      <input id="jumlah" type="number" min="0.01" step="0.01" placeholder="Jumlah (contoh: 2 atau 0.5)" required>
+      <button>Masukkan ke keranjang</button>
+    </form>
+    <ul id="keranjang"></ul>
+    <h2>Total: <span id="total">Rp0</span></h2>
+    <form id="formBayar">
+      <input id="bayar" type="number" min="0" placeholder="Uang bayar (Rp)" required>
+      <p id="kembali"></p>
+      <button>Selesaikan transaksi</button>
+    </form>
+  </section>
+  <section id="riwayat" hidden>
+    <h2 id="omzet"></h2>
+    <ul id="daftarRiwayat"></ul>
+  </section>
+</main>
+
+<script>
+const el = id => document.getElementById(id);
+const KUNCI = 'kasir_barang';
+let barang = [];
+let idUbah = null;
+
+try { barang = JSON.parse(localStorage.getItem(KUNCI)) || []; } catch (e) {}
+
+function simpan() {
+  try { localStorage.setItem(KUNCI, JSON.stringify(barang)); }
+  catch (e) { alert('Data gagal disimpan'); }
+}
+
+const KUNCI_RIWAYAT = 'kasir_riwayat';
+let keranjang = [];
+const rupiah = n => 'Rp' + n.toLocaleString('id-ID');
+const totalBelanja = () => keranjang.reduce((t, i) => t + i.subtotal, 0);
+
+function isiPilihan() {
+  el('pilih').innerHTML = '';
+  el('pilih').add(new Option(barang.length ? 'Pilih barang' : 'Isi Daftar Barang dulu', ''));
+  barang.forEach(b => el('pilih').add(new Option(b.nama + ' (' + rupiah(b.harga) + '/' + b.satuan + ')', b.id)));
+}
+
+function tampilkanKeranjang() {
+  el('keranjang').innerHTML = '';
+  keranjang.forEach((i, n) => {
+    const li = document.createElement('li');
+    const info = document.createElement('span');
+    info.textContent = i.nama + ', ' + i.jumlah + ' ' + i.satuan + ' = ' + rupiah(i.subtotal);
+    const hapus = document.createElement('button');
+    hapus.textContent = 'Hapus';
+    hapus.onclick = () => { keranjang.splice(n, 1); tampilkanKeranjang(); };
+    li.append(info, hapus);
+    el('keranjang').append(li);
+  });
+  el('total').textContent = rupiah(totalBelanja());
+  hitungKembali();
+}
+
+function hitungKembali() {
+  const selisih = Number(el('bayar').value) - totalBelanja();
+  el('kembali').textContent = el('bayar').value === '' ? '' :
+    selisih >= 0 ? 'Kembalian: ' + rupiah(selisih) : 'Uang kurang: ' + rupiah(-selisih);
+}
+
+el('formItem').onsubmit = e => {
+  e.preventDefault();
+  const b = barang.find(x => x.id === Number(el('pilih').value));
+  const jumlah = Number(el('jumlah').value);
+  if (!b || !(jumlah > 0)) return;
+  keranjang.push({ nama: b.nama, satuan: b.satuan, harga: b.harga, jumlah, subtotal: Math.round(b.harga * jumlah) });
+  el('formItem').reset();
+  tampilkanKeranjang();
+};
+
+el('bayar').oninput = hitungKembali;
+
+el('formBayar').onsubmit = e => {
+  e.preventDefault();
+  const total = totalBelanja();
+  const bayar = Number(el('bayar').value);
+  if (!keranjang.length) return alert('Keranjang masih kosong');
+  if (bayar < total) return alert('Uang bayar kurang');
+  try {
+    const riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || [];
+    riwayat.push({ waktu: Date.now(), item: keranjang, total, bayar });
+    localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat));
+  } catch (err) { return alert('Transaksi gagal disimpan'); }
+  alert('Transaksi tersimpan. Kembalian: ' + rupiah(bayar - total));
+  keranjang = [];
+  el('formBayar').reset();
+  tampilkanKeranjang();
+};
+
+function tampilkanRiwayat() {
+  let riwayat = [];
+  try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
+  const hariIni = new Date().toDateString();
+  const punyaHariIni = riwayat.filter(t => new Date(t.waktu).toDateString() === hariIni);
+  const omzet = punyaHariIni.reduce((jml, t) => jml + t.total, 0);
+  el('omzet').textContent = 'Omzet hari ini: ' + rupiah(omzet) + ' (' + punyaHariIni.length + ' transaksi)';
+  const daftar = el('daftarRiwayat');
+  daftar.innerHTML = '';
+  if (!riwayat.length) { daftar.textContent = 'Belum ada penjualan.'; return; }
+  riwayat.slice().reverse().forEach(t => {
+    const li = document.createElement('li');
+    const info = document.createElement('span');
+    info.style.whiteSpace = 'pre-line';
+    info.textContent = new Date(t.waktu).toLocaleString('id-ID') + '\n' +
+      t.item.map(i => i.nama + ', ' + i.jumlah + ' ' + i.satuan + ' = ' + rupiah(i.subtotal)).join('\n') +
+      '\nTotal: ' + rupiah(t.total) + ', bayar: ' + rupiah(t.bayar);
+    li.append(info);
+    daftar.append(li);
+  });
+}
+
+function tampilkan() {
+  isiPilihan();
+  const kata = el('cari').value.toLowerCase();
+  const daftar = el('daftar');
+  daftar.innerHTML = '';
+  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata));
+  if (hasil.length === 0) {
+    daftar.textContent = barang.length ? 'Barang tidak ditemukan.' : 'Belum ada barang. Isi form di atas.';
+    return;
+  }
+  hasil.forEach(b => {
+    const li = document.createElement('li');
+    const info = document.createElement('span');
+    info.textContent = b.nama + ': Rp' + b.harga.toLocaleString('id-ID') + ' / ' + b.satuan;
+    const ubah = document.createElement('button');
+    ubah.textContent = 'Ubah';
+    ubah.onclick = () => {
+      idUbah = b.id;
+      el('nama').value = b.nama;
+      el('harga').value = b.harga;
+      el('satuan').value = b.satuan;
+      el('tombolSimpan').textContent = 'Simpan perubahan';
+      scrollTo(0, 0);
+    };
+    const hapus = document.createElement('button');
+    hapus.textContent = 'Hapus';
+    hapus.onclick = () => {
+      if (!confirm('Hapus ' + b.nama + '?')) return;
+      barang = barang.filter(x => x.id !== b.id);
+      if (idUbah === b.id) batalUbah();
+      simpan();
+      tampilkan();
+    };
+    li.append(info, ubah, hapus);
+    daftar.append(li);
+  });
+}
+
+function batalUbah() {
+  idUbah = null;
+  el('formBarang').reset();
+  el('tombolSimpan').textContent = 'Tambah barang';
+}
+
+el('formBarang').onsubmit = e => {
+  e.preventDefault();
+  const data = {
+    nama: el('nama').value.trim(),
+    harga: Number(el('harga').value),
+    satuan: el('satuan').value
+  };
+  if (!data.nama) return;
+  if (idUbah) Object.assign(barang.find(b => b.id === idUbah), data);
+  else barang.push({ id: Date.now(), ...data });
+  simpan();
+  batalUbah();
+  tampilkan();
+};
+
+el('cari').oninput = tampilkan;
+
+document.querySelectorAll('nav button').forEach(tombol => {
+  tombol.onclick = () => {
+    document.querySelectorAll('nav button').forEach(t => t.classList.toggle('aktif', t === tombol));
+    document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tombol.dataset.hal);
+    if (tombol.dataset.hal === 'riwayat') tampilkanRiwayat();
+  };
+});
+
+tampilkan();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

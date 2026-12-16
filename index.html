@@ -70,15 +70,24 @@
   .nilai { font-size: 22px; font-weight: 800; }
   .rincian { white-space: pre-line; border-top: 1px dashed #bcd0c4; padding-top: 8px; }
   #daftarRiwayat .hapusTrx { width: 100%; margin-top: 8px; border-color: #b3261e; color: #b3261e; }
+  nav button[data-hal="rekap"]::before { content: "📊"; }
+  .pilihRekap { display: flex; gap: 8px; margin-bottom: 8px; }
+  .pilihRekap button { flex: 1; }
+  .pilihRekap button.aktif { background: #0f6b47; color: #fff; }
+  .papan { background: #0f6b47; color: #fff; border-radius: 16px; padding: 16px; text-align: center; }
+  .papan strong { display: block; font-size: 30px; color: #ffc53d; }
+  .baris { display: grid; grid-template-columns: 62px 1fr 100px; gap: 8px; align-items: center; margin-bottom: 4px; font-size: 13px; }
+  .baris i { display: block; height: 14px; border-radius: 7px; background: #ffc53d; }
 </style>
 </head>
 <body>
-<header>🏪 Kasir Warung (versi 12)</header>
+<header>🏪 Kasir Warung (versi 13)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>
   <button data-hal="riwayat">Riwayat</button>
   <button data-hal="utang">Utang</button>
+  <button data-hal="rekap">Rekap</button>
 </nav>
 <main>
   <div id="pengingat" hidden>
@@ -146,6 +155,21 @@
     <datalist id="pelanggan"></datalist>
     <h2 id="totalUtang"></h2>
     <ul id="daftarUtang"></ul>
+  </section>
+  <section id="rekap" hidden>
+    <div class="pilihRekap">
+      <button id="modeMinggu">Mingguan</button>
+      <button id="modeBulan">Bulanan</button>
+    </div>
+    <div class="pilihRekap">
+      <button id="rekapSebelum">◀ Sebelumnya</button>
+      <button id="rekapSesudah">Berikutnya ▶</button>
+    </div>
+    <div id="ringkasRekap" class="papan"></div>
+    <h2>📊 Penjualan per hari</h2>
+    <div id="grafik"></div>
+    <h2>🏆 10 barang paling laris</h2>
+    <ul id="laris"></ul>
   </section>
 </main>
 
@@ -439,6 +463,79 @@ function tampilkanUtang() {
   });
 }
 
+let modeRekap = 'minggu';
+let geserRekap = 0; // 0 = sekarang, -1 = periode sebelumnya
+
+function tampilkanRekap() {
+  let riwayat = [];
+  try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
+  const kini = new Date();
+  kini.setHours(12, 0, 0, 0);
+  let awal, jumlahHari;
+  if (modeRekap === 'minggu') {
+    awal = new Date(kini);
+    awal.setDate(kini.getDate() - (kini.getDay() + 6) % 7 + geserRekap * 7);
+    jumlahHari = 7;
+  } else {
+    awal = new Date(kini.getFullYear(), kini.getMonth() + geserRekap, 1, 12);
+    jumlahHari = new Date(awal.getFullYear(), awal.getMonth() + 1, 0).getDate();
+  }
+  const hari = Array.from({ length: jumlahHari }, (_, n) => {
+    const d = new Date(awal);
+    d.setDate(awal.getDate() + n);
+    return { d, kode: kodeTanggal(d), total: 0 };
+  });
+
+  const barangLaku = {};
+  let omzet = 0, jumlah = 0;
+  riwayat.forEach(t => {
+    const h = hari.find(x => x.kode === kodeTanggal(t.waktu));
+    if (!h) return;
+    h.total += t.total;
+    omzet += t.total;
+    jumlah++;
+    t.item.forEach(i => {
+      const k = i.nama.toLowerCase() + '|' + i.satuan;
+      barangLaku[k] = barangLaku[k] || { nama: i.nama, satuan: i.satuan, qty: 0, nilai: 0, kali: 0 };
+      barangLaku[k].qty += i.jumlah;
+      barangLaku[k].nilai += i.subtotal;
+      barangLaku[k].kali++;
+    });
+  });
+
+  const tulis = d => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  const hariBerjualan = hari.filter(h => h.total > 0).length;
+  el('modeMinggu').classList.toggle('aktif', modeRekap === 'minggu');
+  el('modeBulan').classList.toggle('aktif', modeRekap === 'bulan');
+  el('rekapSesudah').disabled = geserRekap >= 0;
+  el('ringkasRekap').replaceChildren(
+    buat('div', modeRekap === 'minggu' ? tulis(hari[0].d) + ' sampai ' + tulis(hari[6].d) :
+      awal.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })),
+    buat('strong', rupiah(omzet)),
+    buat('div', jumlah + ' transaksi · rata-rata ' + rupiah(Math.round(omzet / (hariBerjualan || 1))) + ' per hari berjualan')
+  );
+
+  const tertinggi = Math.max(1, ...hari.map(h => h.total));
+  el('grafik').replaceChildren(...hari.map(h => {
+    const baris = buat('div', '', 'baris');
+    const batang = buat('i', '');
+    batang.style.width = (h.total / tertinggi * 100) + '%';
+    baris.append(buat('span', h.d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric' })), batang, buat('span', rupiah(h.total)));
+    return baris;
+  }));
+
+  const urut = Object.values(barangLaku).sort((a, b) => b.kali - a.kali || b.nilai - a.nilai).slice(0, 10);
+  el('laris').replaceChildren(...urut.map((b, n) => buat('li',
+    (['🥇', '🥈', '🥉'][n] || (n + 1) + '.') + ' ' + b.nama + ': ' + b.kali + ' kali dibeli, ' +
+    Math.round(b.qty * 1000) / 1000 + ' ' + b.satuan + ', ' + rupiah(b.nilai))));
+  if (!urut.length) el('laris').textContent = 'Belum ada penjualan di periode ini.';
+}
+
+el('modeMinggu').onclick = () => { modeRekap = 'minggu'; geserRekap = 0; tampilkanRekap(); };
+el('modeBulan').onclick = () => { modeRekap = 'bulan'; geserRekap = 0; tampilkanRekap(); };
+el('rekapSebelum').onclick = () => { geserRekap--; tampilkanRekap(); };
+el('rekapSesudah').onclick = () => { geserRekap++; tampilkanRekap(); };
+
 function tampilkan() {
   tampilkanUtang();
   cekCadangan();
@@ -541,6 +638,7 @@ document.querySelectorAll('nav button').forEach(tombol => {
   tombol.onclick = () => {
     document.querySelectorAll('nav button').forEach(t => t.classList.toggle('aktif', t === tombol));
     document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tombol.dataset.hal);
+    if (tombol.dataset.hal === 'rekap') tampilkanRekap();
     if (tombol.dataset.hal === 'riwayat') { el('tanggal').value = ''; el('cariRiwayat').value = ''; tampilkanRiwayat(); }
   };
 });

@@ -8,22 +8,34 @@
 <meta name="theme-color" content="#0f6b47">
 <style>
   * { box-sizing: border-box; }
-  body { font-family: sans-serif; margin: 0; background: #f3f6f4; color: #17261f; }
-  header { background: #0f6b47; color: #fff; padding: 16px; font-size: 20px; font-weight: bold; }
-  nav { display: flex; background: #fff; border-bottom: 1px solid #cdd8d2; }
-  nav button { flex: 1; border: 0; background: none; color: #17261f; padding: 14px 4px; font-size: 14px; }
-  nav button.aktif { border-bottom: 4px solid #0f6b47; font-weight: bold; }
-  main { padding: 16px; }
-  input, select, form button { width: 100%; padding: 12px; margin-bottom: 8px; font-size: 16px; border: 1px solid #aebdb5; border-radius: 6px; }
-  form button { background: #0f6b47; color: #fff; border: 0; font-weight: bold; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #eef5f0; color: #16261e; padding-bottom: 90px; }
+  header { background: #0f6b47; color: #fff; padding: 20px 16px; font-size: 22px; font-weight: 800; border-bottom: 8px solid #ffc53d; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 6px; padding: 8px; background: #fff; box-shadow: 0 -2px 10px #0002; z-index: 1; }
+  nav button { flex: 1; border: 0; border-radius: 14px; background: none; color: #51665b; padding: 8px 2px; font-size: 13px; }
+  nav button::before { display: block; font-size: 22px; }
+  nav button[data-hal="barang"]::before { content: "📦"; }
+  nav button[data-hal="transaksi"]::before { content: "🛒"; }
+  nav button[data-hal="riwayat"]::before { content: "🧾"; }
+  nav button.aktif { background: #ffe8ad; color: #16261e; font-weight: bold; }
+  main { padding: 16px; max-width: 600px; margin: auto; }
+  form { background: #fff; padding: 14px; border-radius: 16px; margin-bottom: 14px; box-shadow: 0 2px 8px #0f6b4718; }
+  input, select { width: 100%; padding: 13px; margin-bottom: 10px; font-size: 16px; border: 1.5px solid #bcd0c4; border-radius: 10px; background: #fff; color: #16261e; }
+  input:focus, select:focus { outline: 3px solid #ffc53d; border-color: #0f6b47; }
+  button { border: 1.5px solid #0f6b47; border-radius: 10px; background: #fff; color: #0f6b47; padding: 10px 14px; font-size: 15px; font-weight: 600; }
+  form button, #tombolBackup { width: 100%; padding: 14px; background: #0f6b47; color: #fff; font-size: 16px; }
+  button:active { opacity: .7; }
   ul { list-style: none; padding: 0; }
-  li { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid #cdd8d2; }
-  li span { flex: 1; }
-  li button { padding: 8px 12px; font-size: 14px; }
+  li { display: flex; align-items: center; gap: 8px; background: #fff; padding: 14px; margin-bottom: 10px; border-radius: 14px; box-shadow: 0 2px 8px #0f6b4718; line-height: 1.5; }
+  li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li button:last-child { border-color: #b3261e; color: #b3261e; }
+  h2 { font-size: 18px; }
+  h2:has(#total), #omzet { background: #ffc53d; padding: 16px; border-radius: 14px; }
+  #total { float: right; font-size: 22px; }
+  #kembali { font-size: 18px; font-weight: bold; }
 </style>
 </head>
 <body>
-<header>Kasir Warung (versi 5)</header>
+<header>🏪 Kasir Warung (versi 6)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>

@@ -23,7 +23,7 @@
 </style>
 </head>
 <body>
-<header>Kasir Warung (versi 4)</header>
+<header>Kasir Warung (versi 5)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>
@@ -238,6 +238,9 @@ el('formBarang').onsubmit = e => {
     satuan: el('satuan').value
   };
   if (!data.nama) return;
+  const rapikan = n => n.trim().replace(/\s+/g, ' ').toLowerCase();
+  const kembar = barang.find(b => b.id !== idUbah && rapikan(b.nama) === rapikan(data.nama));
+  if (kembar) return alert('Barang "' + kembar.nama + '" sudah ada. Gunakan tombol Ubah kalau mau mengganti harganya.');
   if (idUbah) Object.assign(barang.find(b => b.id === idUbah), data);
   else barang.push({ id: Date.now(), ...data });
   simpan();

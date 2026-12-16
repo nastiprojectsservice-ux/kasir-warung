@@ -73,7 +73,7 @@
 </style>
 </head>
 <body>
-<header>🏪 Kasir Warung (versi 11)</header>
+<header>🏪 Kasir Warung (versi 12)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>
@@ -127,6 +127,7 @@
     </form>
   </section>
   <section id="riwayat" hidden>
+    <input id="cariRiwayat" type="search" placeholder="🔍 Cari barang, pelanggan, atau total">
     <div id="navTanggal">
       <button id="hariSebelum" aria-label="Hari sebelumnya">◀</button>
       <input id="tanggal" type="date">
@@ -314,7 +315,14 @@ function tampilkanRiwayat() {
   el('tanggal').max = hariIni;
   el('hariSesudah').disabled = tgl >= hariIni;
 
-  const data = riwayat.filter(t => kodeTanggal(t.waktu) === tgl);
+  const kata = el('cariRiwayat').value.trim().toLowerCase();
+  const namaDari = {};
+  bacaUtang().forEach(u => { if (u.trx) namaDari[u.trx] = u.nama; });
+  const angka = /^(rp)?\s*[\d.]+$/.test(kata) ? Number(kata.replace(/\D/g, '')) : 0;
+  const cocok = t => angka ? t.total === angka :
+    t.item.map(i => i.nama).concat(namaDari[t.waktu] || '').some(x => x.toLowerCase().includes(kata));
+  const data = riwayat.filter(t => kata ? cocok(t) : kodeTanggal(t.waktu) === tgl);
+  el('navTanggal').style.display = kata ? 'none' : '';
   const omzet = data.reduce((j, t) => j + t.total, 0);
   const diutang = data.reduce((j, t) => j + (t.utang || 0), 0);
   const cicilan = -bacaUtang().filter(u => u.jumlah < 0 && kodeTanggal(u.waktu) === tgl).reduce((j, u) => j + u.jumlah, 0);
@@ -326,14 +334,18 @@ function tampilkanRiwayat() {
     buat('div', '📒 Diutang: ' + rupiah(diutang) + ' · Cicilan masuk: ' + rupiah(cicilan))
   );
 
+  if (kata) el('ringkasan').replaceChildren(
+    buat('div', 'Hasil pencarian di semua tanggal'),
+    buat('strong', data.length + ' transaksi')
+  );
   const daftar = el('daftarRiwayat');
   daftar.innerHTML = '';
-  if (!data.length) { daftar.textContent = '😴 Tidak ada penjualan di tanggal ini.'; return; }
+  if (!data.length) { daftar.textContent = kata ? 'Tidak ada transaksi yang cocok.' : '😴 Tidak ada penjualan di tanggal ini.'; return; }
   data.reverse().forEach(t => {
     const li = document.createElement('li');
     const kepala = buat('div', '', 'kepala');
     const jam = new Date(t.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-    kepala.append(buat('span', '🕒 ' + jam), buat('span', t.utang ? 'UTANG' : 'LUNAS', 'lencana' + (t.utang ? ' utang' : '')));
+    kepala.append(buat('span', '🕒 ' + (kata ? new Date(t.waktu).toLocaleDateString('id-ID') + ', ' : '') + jam), buat('span', t.utang ? 'UTANG' : 'LUNAS', 'lencana' + (t.utang ? ' utang' : '')));
     const rincian = document.createElement('details');
     rincian.append(
       buat('summary', 'Lihat ' + t.item.length + ' barang'),
@@ -342,7 +354,9 @@ function tampilkanRiwayat() {
     );
     const batal = buat('button', 'Batalkan transaksi', 'hapusTrx');
     batal.onclick = () => batalkanTransaksi(t);
-    li.append(kepala, buat('div', rupiah(t.total), 'nilai'), rincian, batal);
+    li.append(kepala, buat('div', rupiah(t.total), 'nilai'));
+    if (namaDari[t.waktu]) li.append(buat('div', '👤 ' + namaDari[t.waktu]));
+    li.append(rincian, batal);
     daftar.append(li);
   });
 }
@@ -356,6 +370,7 @@ function geserHari(n) {
 el('hariSebelum').onclick = () => geserHari(-1);
 el('hariSesudah').onclick = () => geserHari(1);
 el('tanggal').onchange = tampilkanRiwayat;
+el('cariRiwayat').oninput = tampilkanRiwayat;
 
 const KUNCI_CADANGAN = 'kasir_cadangan';
 
@@ -526,7 +541,7 @@ document.querySelectorAll('nav button').forEach(tombol => {
   tombol.onclick = () => {
     document.querySelectorAll('nav button').forEach(t => t.classList.toggle('aktif', t === tombol));
     document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tombol.dataset.hal);
-    if (tombol.dataset.hal === 'riwayat') { el('tanggal').value = ''; tampilkanRiwayat(); }
+    if (tombol.dataset.hal === 'riwayat') { el('tanggal').value = ''; el('cariRiwayat').value = ''; tampilkanRiwayat(); }
   };
 });
 

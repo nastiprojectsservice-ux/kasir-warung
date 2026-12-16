@@ -48,6 +48,7 @@
   </section>
   <section id="transaksi" hidden>
     <form id="formItem">
+      <input id="cariJual" type="search" placeholder="Cari nama barang">
       <select id="pilih" required></select>
       <input id="jumlah" type="number" min="0.01" step="0.01" placeholder="Jumlah (contoh: 2 atau 0.5)" required>
       <button>Masukkan ke keranjang</button>
@@ -85,10 +86,17 @@ const rupiah = n => 'Rp' + n.toLocaleString('id-ID');
 const totalBelanja = () => keranjang.reduce((t, i) => t + i.subtotal, 0);
 
 function isiPilihan() {
+  const kata = el('cariJual').value.trim().toLowerCase();
+  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata));
+  const awal = !barang.length ? 'Isi Daftar Barang dulu' :
+    !hasil.length ? 'Barang tidak ditemukan' : 'Pilih barang (' + hasil.length + ')';
   el('pilih').innerHTML = '';
-  el('pilih').add(new Option(barang.length ? 'Pilih barang' : 'Isi Daftar Barang dulu', ''));
-  barang.forEach(b => el('pilih').add(new Option(b.nama + ' (' + rupiah(b.harga) + '/' + b.satuan + ')', b.id)));
+  el('pilih').add(new Option(awal, ''));
+  hasil.forEach(b => el('pilih').add(new Option(b.nama + ' (' + rupiah(b.harga) + '/' + b.satuan + ')', b.id)));
+  if (kata && hasil.length === 1) el('pilih').selectedIndex = 1;
 }
+
+el('cariJual').oninput = isiPilihan;
 
 function tampilkanKeranjang() {
   el('keranjang').innerHTML = '';
@@ -119,6 +127,7 @@ el('formItem').onsubmit = e => {
   if (!b || !(jumlah > 0)) return;
   keranjang.push({ nama: b.nama, satuan: b.satuan, harga: b.harga, jumlah, subtotal: Math.round(b.harga * jumlah) });
   el('formItem').reset();
+  isiPilihan();
   tampilkanKeranjang();
 };
 
@@ -141,6 +150,15 @@ el('formBayar').onsubmit = e => {
   tampilkanKeranjang();
 };
 
+function batalkanTransaksi(t) {
+  if (!confirm('Batalkan transaksi ' + rupiah(t.total) + ' pada ' + new Date(t.waktu).toLocaleString('id-ID') + '?')) return;
+  try {
+    const riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || [];
+    localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat.filter(x => x.waktu !== t.waktu)));
+  } catch (err) { return alert('Gagal membatalkan transaksi'); }
+  tampilkanRiwayat();
+}
+
 function tampilkanRiwayat() {
   let riwayat = [];
   try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
@@ -158,7 +176,10 @@ function tampilkanRiwayat() {
     info.textContent = new Date(t.waktu).toLocaleString('id-ID') + '\n' +
       t.item.map(i => i.nama + ', ' + i.jumlah + ' ' + i.satuan + ' = ' + rupiah(i.subtotal)).join('\n') +
       '\nTotal: ' + rupiah(t.total) + ', bayar: ' + rupiah(t.bayar);
-    li.append(info);
+    const batal = document.createElement('button');
+    batal.textContent = 'Batalkan';
+    batal.onclick = () => batalkanTransaksi(t);
+    li.append(info, batal);
     daftar.append(li);
   });
 }

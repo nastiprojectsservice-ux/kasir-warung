@@ -32,10 +32,19 @@
   h2:has(#total), #omzet { background: #ffc53d; padding: 16px; border-radius: 14px; }
   #total { float: right; font-size: 22px; }
   #kembali { font-size: 18px; font-weight: bold; }
+  #pilihan { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 250px; overflow-y: auto; margin-bottom: 14px; }
+  #pilihan button { text-align: left; overflow-wrap: anywhere; }
+  #cepat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  form #cepat button { background: #ffe8ad; color: #16261e; border: 0; }
+  #keranjang li { flex-wrap: wrap; }
+  #keranjang span { flex-basis: 100%; }
+  #keranjang input { width: 80px; margin: 0; text-align: center; }
+  #keranjang li button { min-width: 44px; }
+  #keranjang li button:last-child { margin-left: auto; }
 </style>
 </head>
 <body>
-<header>🏪 Kasir Warung (versi 6)</header>
+<header>🏪 Kasir Warung (versi 7)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>
@@ -59,16 +68,18 @@
     <p><label>Pulihkan dari file cadangan: <input id="filePulih" type="file"></label></p>
   </section>
   <section id="transaksi" hidden>
-    <form id="formItem">
-      <input id="cariJual" type="search" placeholder="Cari nama barang">
-      <select id="pilih" required></select>
-      <input id="jumlah" type="number" min="0.01" step="0.01" placeholder="Jumlah (contoh: 2 atau 0.5)" required>
-      <button>Masukkan ke keranjang</button>
-    </form>
+    <input id="cariJual" type="search" placeholder="Cari nama barang">
+    <div id="pilihan"></div>
     <ul id="keranjang"></ul>
     <h2>Total: <span id="total">Rp0</span></h2>
     <form id="formBayar">
       <input id="bayar" type="number" min="0" placeholder="Uang bayar (Rp)" required>
+      <div id="cepat">
+        <button type="button" data-uang="pas">Uang pas</button>
+        <button type="button" data-uang="20000">20.000</button>
+        <button type="button" data-uang="50000">50.000</button>
+        <button type="button" data-uang="100000">100.000</button>
+      </div>
       <p id="kembali"></p>
       <button>Selesaikan transaksi</button>
     </form>
@@ -100,15 +111,34 @@ const totalBelanja = () => keranjang.reduce((t, i) => t + i.subtotal, 0);
 function isiPilihan() {
   const kata = el('cariJual').value.trim().toLowerCase();
   const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata));
-  const awal = !barang.length ? 'Isi Daftar Barang dulu' :
-    !hasil.length ? 'Barang tidak ditemukan' : 'Pilih barang (' + hasil.length + ')';
-  el('pilih').innerHTML = '';
-  el('pilih').add(new Option(awal, ''));
-  hasil.forEach(b => el('pilih').add(new Option(b.nama + ' (' + rupiah(b.harga) + '/' + b.satuan + ')', b.id)));
-  if (kata && hasil.length === 1) el('pilih').selectedIndex = 1;
+  const kotak = el('pilihan');
+  kotak.innerHTML = '';
+  if (!hasil.length) kotak.textContent = barang.length ? 'Barang tidak ditemukan' : 'Isi Daftar Barang dulu';
+  hasil.forEach(b => {
+    const t = document.createElement('button');
+    t.textContent = b.nama + ' (' + rupiah(b.harga) + '/' + b.satuan + ')';
+    t.onclick = () => masukkan(b);
+    kotak.append(t);
+  });
 }
 
 el('cariJual').oninput = isiPilihan;
+
+function aturJumlah(i, jumlah) {
+  jumlah = Math.round(jumlah * 1000) / 1000;
+  if (jumlah > 0) {
+    i.jumlah = jumlah;
+    i.subtotal = Math.round(i.harga * jumlah);
+  }
+  tampilkanKeranjang();
+}
+
+function masukkan(b) {
+  const ada = keranjang.find(i => i.id === b.id);
+  if (ada) return aturJumlah(ada, ada.jumlah + 1);
+  keranjang.push({ id: b.id, nama: b.nama, satuan: b.satuan, harga: b.harga, jumlah: 1, subtotal: b.harga });
+  tampilkanKeranjang();
+}
 
 function tampilkanKeranjang() {
   el('keranjang').innerHTML = '';
@@ -119,7 +149,19 @@ function tampilkanKeranjang() {
     const hapus = document.createElement('button');
     hapus.textContent = 'Hapus';
     hapus.onclick = () => { keranjang.splice(n, 1); tampilkanKeranjang(); };
-    li.append(info, hapus);
+    const tombol = (teks, aksi) => {
+      const t = document.createElement('button');
+      t.textContent = teks;
+      t.onclick = aksi;
+      return t;
+    };
+    const isi = document.createElement('input');
+    isi.type = 'number';
+    isi.step = 'any';
+    isi.inputMode = 'decimal';
+    isi.value = i.jumlah;
+    isi.onchange = () => aturJumlah(i, Number(isi.value));
+    li.append(info, tombol('−', () => aturJumlah(i, i.jumlah - 1)), isi, tombol('+', () => aturJumlah(i, i.jumlah + 1)), hapus);
     el('keranjang').append(li);
   });
   el('total').textContent = rupiah(totalBelanja());
@@ -132,16 +174,12 @@ function hitungKembali() {
     selisih >= 0 ? 'Kembalian: ' + rupiah(selisih) : 'Uang kurang: ' + rupiah(-selisih);
 }
 
-el('formItem').onsubmit = e => {
-  e.preventDefault();
-  const b = barang.find(x => x.id === Number(el('pilih').value));
-  const jumlah = Number(el('jumlah').value);
-  if (!b || !(jumlah > 0)) return;
-  keranjang.push({ nama: b.nama, satuan: b.satuan, harga: b.harga, jumlah, subtotal: Math.round(b.harga * jumlah) });
-  el('formItem').reset();
-  isiPilihan();
-  tampilkanKeranjang();
-};
+document.querySelectorAll('#cepat button').forEach(t => {
+  t.onclick = () => {
+    el('bayar').value = t.dataset.uang === 'pas' ? totalBelanja() : t.dataset.uang;
+    hitungKembali();
+  };
+});
 
 el('bayar').oninput = hitungKembali;
 
@@ -158,6 +196,8 @@ el('formBayar').onsubmit = e => {
   } catch (err) { return alert('Transaksi gagal disimpan'); }
   alert('Transaksi tersimpan. Kembalian: ' + rupiah(bayar - total));
   keranjang = [];
+  el('cariJual').value = '';
+  isiPilihan();
   el('formBayar').reset();
   tampilkanKeranjang();
 };

@@ -42,6 +42,9 @@
     </form>
     <input id="cari" placeholder="Cari barang">
     <ul id="daftar"></ul>
+    <h2>Cadangan data</h2>
+    <p><button id="tombolBackup">Simpan cadangan</button></p>
+    <p><label>Pulihkan dari file cadangan: <input id="filePulih" type="file"></label></p>
   </section>
   <section id="transaksi" hidden>
     <form id="formItem">
@@ -220,6 +223,34 @@ el('formBarang').onsubmit = e => {
 };
 
 el('cari').oninput = tampilkan;
+
+el('tombolBackup').onclick = () => {
+  let riwayat = [];
+  try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
+  const isi = JSON.stringify({ barang, riwayat });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([isi], { type: 'application/json' }));
+  a.download = 'cadangan-kasir-' + new Date().toLocaleDateString('sv') + '.json';
+  a.click();
+};
+
+el('filePulih').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.barang) || !Array.isArray(data.riwayat)) throw new Error();
+    if (confirm('Data sekarang akan diganti dengan isi cadangan. Lanjutkan?')) {
+      localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(data.riwayat));
+      barang = data.barang;
+      simpan();
+      batalUbah();
+      tampilkan();
+      alert('Data berhasil dipulihkan');
+    }
+  } catch (err) { alert('File cadangan tidak bisa dibaca'); }
+  e.target.value = '';
+};
 
 document.querySelectorAll('nav button').forEach(tombol => {
   tombol.onclick = () => {

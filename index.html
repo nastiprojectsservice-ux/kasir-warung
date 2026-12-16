@@ -23,7 +23,7 @@
 </style>
 </head>
 <body>
-<header>Kasir Warung</header>
+<header>Kasir Warung (versi 4)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>
@@ -177,7 +177,9 @@ function tampilkanRiwayat() {
       t.item.map(i => i.nama + ', ' + i.jumlah + ' ' + i.satuan + ' = ' + rupiah(i.subtotal)).join('\n') +
       '\nTotal: ' + rupiah(t.total) + ', bayar: ' + rupiah(t.bayar);
     const batal = document.createElement('button');
-    batal.textContent = 'Batalkan';
+    batal.textContent = 'Batalkan transaksi';
+    batal.style.cssText = 'width:100%;margin-top:8px;padding:12px;background:#b3261e;color:#fff;border:0;border-radius:6px';
+    li.style.display = 'block';
     batal.onclick = () => batalkanTransaksi(t);
     li.append(info, batal);
     daftar.append(li);

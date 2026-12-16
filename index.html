@@ -41,16 +41,22 @@
   #keranjang input { width: 80px; margin: 0; text-align: center; }
   #keranjang li button { min-width: 44px; }
   #keranjang li button:last-child { margin-left: auto; }
+  #pengingat { background: #fde4e1; border: 2px solid #b3261e; border-radius: 14px; padding: 4px 14px 14px; margin-bottom: 14px; }
+  #backupSekarang { width: 100%; background: #b3261e; border-color: #b3261e; color: #fff; }
 </style>
 </head>
 <body>
-<header>🏪 Kasir Warung (versi 7)</header>
+<header>🏪 Kasir Warung (versi 8)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>
   <button data-hal="riwayat">Riwayat</button>
 </nav>
 <main>
+  <div id="pengingat" hidden>
+    <p id="pesanPengingat"></p>
+    <button id="backupSekarang">Simpan cadangan sekarang</button>
+  </div>
   <section id="barang">
     <form id="formBarang">
       <input id="nama" placeholder="Nama barang" required>
@@ -200,6 +206,7 @@ el('formBayar').onsubmit = e => {
   isiPilihan();
   el('formBayar').reset();
   tampilkanKeranjang();
+  cekCadangan();
 };
 
 function batalkanTransaksi(t) {
@@ -238,7 +245,22 @@ function tampilkanRiwayat() {
   });
 }
 
+const KUNCI_CADANGAN = 'kasir_cadangan';
+
+function cekCadangan() {
+  let terakhir = 0, adaData = barang.length > 0;
+  try {
+    terakhir = Number(localStorage.getItem(KUNCI_CADANGAN)) || 0;
+    adaData = adaData || (JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []).length > 0;
+  } catch (e) {}
+  const hari = Math.floor((Date.now() - terakhir) / 86400000);
+  el('pengingat').hidden = !adaData || (terakhir > 0 && hari < 3);
+  el('pesanPengingat').textContent = terakhir ?
+    'Sudah ' + hari + ' hari belum menyimpan cadangan.' : 'Data kamu belum pernah dicadangkan.';
+}
+
 function tampilkan() {
+  cekCadangan();
   isiPilihan();
   const kata = el('cari').value.toLowerCase();
   const daftar = el('daftar');
@@ -301,6 +323,7 @@ el('formBarang').onsubmit = e => {
 };
 
 el('cari').oninput = tampilkan;
+el('backupSekarang').onclick = () => el('tombolBackup').click();
 
 el('tombolBackup').onclick = () => {
   let riwayat = [];
@@ -310,6 +333,8 @@ el('tombolBackup').onclick = () => {
   a.href = URL.createObjectURL(new Blob([isi], { type: 'application/json' }));
   a.download = 'cadangan-kasir-' + new Date().toLocaleDateString('sv') + '.json';
   a.click();
+  try { localStorage.setItem(KUNCI_CADANGAN, Date.now()); } catch (e) {}
+  cekCadangan();
 };
 
 el('filePulih').onchange = async e => {

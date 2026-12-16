@@ -43,14 +43,19 @@
   #keranjang li button:last-child { margin-left: auto; }
   #pengingat { background: #fde4e1; border: 2px solid #b3261e; border-radius: 14px; padding: 4px 14px 14px; margin-bottom: 14px; }
   #backupSekarang { width: 100%; background: #b3261e; border-color: #b3261e; color: #fff; }
+  nav button[data-hal="utang"]::before { content: "📒"; }
+  form #tombolUtang { margin-top: 8px; background: #fff; color: #0f6b47; }
+  #utang li { display: block; white-space: pre-line; }
+  #utang li button { width: 100%; margin-top: 8px; border-color: #0f6b47; color: #0f6b47; }
 </style>
 </head>
 <body>
-<header>🏪 Kasir Warung (versi 8)</header>
+<header>🏪 Kasir Warung (versi 9)</header>
 <nav>
   <button data-hal="barang" class="aktif">Daftar Barang</button>
   <button data-hal="transaksi">Transaksi</button>
   <button data-hal="riwayat">Riwayat</button>
+  <button data-hal="utang">Utang</button>
 </nav>
 <main>
   <div id="pengingat" hidden>
@@ -88,11 +93,24 @@
       </div>
       <p id="kembali"></p>
       <button>Selesaikan transaksi</button>
+      <input id="namaUtang" list="pelanggan" placeholder="Nama pelanggan (kalau utang)" style="margin-top:14px">
+      <button type="button" id="tombolUtang">Catat sebagai utang</button>
     </form>
   </section>
   <section id="riwayat" hidden>
     <h2 id="omzet"></h2>
     <ul id="daftarRiwayat"></ul>
+  </section>
+  <section id="utang" hidden>
+    <form id="formUtang">
+      <input id="utangNama" list="pelanggan" placeholder="Nama pelanggan" required>
+      <input id="utangJumlah" type="number" min="1" placeholder="Jumlah utang (Rp)" required>
+      <input id="utangKet" placeholder="Keterangan (boleh kosong)">
+      <button>Tambah utang</button>
+    </form>
+    <datalist id="pelanggan"></datalist>
+    <h2 id="totalUtang"></h2>
+    <ul id="daftarUtang"></ul>
   </section>
 </main>
 
@@ -189,25 +207,44 @@ document.querySelectorAll('#cepat button').forEach(t => {
 
 el('bayar').oninput = hitungKembali;
 
-el('formBayar').onsubmit = e => {
+el('formUtang').onsubmit = e => {
   e.preventDefault();
+  const nama = el('utangNama').value;
+  const jumlah = Number(el('utangJumlah').value);
+  if (!nama.trim() || !(jumlah > 0)) return;
+  if (!catatUtang(nama, jumlah, el('utangKet').value.trim())) return;
+  el('formUtang').reset();
+  tampilkanUtang();
+  cekCadangan();
+};
+
+el('tombolUtang').onclick = () => selesai(true);
+el('formBayar').onsubmit = e => { e.preventDefault(); selesai(false); };
+
+function selesai(utang) {
   const total = totalBelanja();
   const bayar = Number(el('bayar').value);
   if (!keranjang.length) return alert('Keranjang masih kosong');
-  if (bayar < total) return alert('Uang bayar kurang');
+  const nama = el('namaUtang').value.trim();
+  if (!utang && (el('bayar').value === '' || bayar < total)) return alert('Uang bayar kurang');
+  if (utang && !nama) return alert('Isi nama pelanggan dulu');
+  if (utang && bayar >= total) return alert('Uang bayar sudah cukup, tidak perlu utang');
+  const waktu = Date.now();
   try {
     const riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || [];
-    riwayat.push({ waktu: Date.now(), item: keranjang, total, bayar });
+    riwayat.push({ waktu, item: keranjang, total, bayar, utang: utang ? total - bayar : 0 });
     localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat));
   } catch (err) { return alert('Transaksi gagal disimpan'); }
-  alert('Transaksi tersimpan. Kembalian: ' + rupiah(bayar - total));
+  if (utang) catatUtang(nama, total - bayar, 'belanja', waktu);
+  alert(utang ? 'Utang ' + nama + ' dicatat: ' + rupiah(total - bayar) : 'Transaksi tersimpan. Kembalian: ' + rupiah(bayar - total));
+  tampilkanUtang();
   keranjang = [];
   el('cariJual').value = '';
   isiPilihan();
   el('formBayar').reset();
   tampilkanKeranjang();
   cekCadangan();
-};
+}
 
 function batalkanTransaksi(t) {
   if (!confirm('Batalkan transaksi ' + rupiah(t.total) + ' pada ' + new Date(t.waktu).toLocaleString('id-ID') + '?')) return;
@@ -215,6 +252,8 @@ function batalkanTransaksi(t) {
     const riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || [];
     localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat.filter(x => x.waktu !== t.waktu)));
   } catch (err) { return alert('Gagal membatalkan transaksi'); }
+  tulisUtang(bacaUtang().filter(u => u.trx !== t.waktu));
+  tampilkanUtang();
   tampilkanRiwayat();
 }
 
@@ -224,7 +263,9 @@ function tampilkanRiwayat() {
   const hariIni = new Date().toDateString();
   const punyaHariIni = riwayat.filter(t => new Date(t.waktu).toDateString() === hariIni);
   const omzet = punyaHariIni.reduce((jml, t) => jml + t.total, 0);
-  el('omzet').textContent = 'Omzet hari ini: ' + rupiah(omzet) + ' (' + punyaHariIni.length + ' transaksi)';
+  el('omzet').textContent = 'Omzet hari ini: ' + rupiah(omzet) + ' (' + punyaHariIni.length + ' transaksi)' +
+    ', termasuk utang ' + rupiah(punyaHariIni.reduce((j, t) => j + (t.utang || 0), 0)) +
+    '. Pembayaran utang diterima: ' + rupiah(-bacaUtang().filter(u => u.jumlah < 0 && new Date(u.waktu).toDateString() === hariIni).reduce((j, u) => j + u.jumlah, 0));
   const daftar = el('daftarRiwayat');
   daftar.innerHTML = '';
   if (!riwayat.length) { daftar.textContent = 'Belum ada penjualan.'; return; }
@@ -234,7 +275,7 @@ function tampilkanRiwayat() {
     info.style.whiteSpace = 'pre-line';
     info.textContent = new Date(t.waktu).toLocaleString('id-ID') + '\n' +
       t.item.map(i => i.nama + ', ' + i.jumlah + ' ' + i.satuan + ' = ' + rupiah(i.subtotal)).join('\n') +
-      '\nTotal: ' + rupiah(t.total) + ', bayar: ' + rupiah(t.bayar);
+      '\nTotal: ' + rupiah(t.total) + ', bayar: ' + rupiah(t.bayar) + (t.utang ? ', utang: ' + rupiah(t.utang) : '');
     const batal = document.createElement('button');
     batal.textContent = 'Batalkan transaksi';
     batal.style.cssText = 'width:100%;margin-top:8px;padding:12px;background:#b3261e;color:#fff;border:0;border-radius:6px';
@@ -259,7 +300,61 @@ function cekCadangan() {
     'Sudah ' + hari + ' hari belum menyimpan cadangan.' : 'Data kamu belum pernah dicadangkan.';
 }
 
+const KUNCI_UTANG = 'kasir_utang';
+const kunciNama = n => n.trim().replace(/\s+/g, ' ').toLowerCase();
+
+function bacaUtang() {
+  try { return JSON.parse(localStorage.getItem(KUNCI_UTANG)) || []; } catch (e) { return []; }
+}
+
+function tulisUtang(data) {
+  try { localStorage.setItem(KUNCI_UTANG, JSON.stringify(data)); return true; }
+  catch (e) { alert('Utang gagal disimpan'); return false; }
+}
+
+// jumlah positif = utang, negatif = pembayaran
+function catatUtang(nama, jumlah, ket, trx) {
+  const data = bacaUtang();
+  data.push({ waktu: Date.now(), nama: nama.trim(), jumlah, ket, trx });
+  return tulisUtang(data);
+}
+
+function tampilkanUtang() {
+  const orang = {};
+  bacaUtang().forEach(u => {
+    const k = kunciNama(u.nama);
+    orang[k] = orang[k] || { nama: u.nama, saldo: 0, catatan: [] };
+    orang[k].saldo += u.jumlah;
+    orang[k].catatan.push(u);
+  });
+  el('pelanggan').innerHTML = '';
+  Object.values(orang).forEach(o => el('pelanggan').append(new Option(o.nama)));
+  const belum = Object.values(orang).filter(o => o.saldo > 0);
+  el('totalUtang').textContent = 'Total utang belum dibayar: ' + rupiah(belum.reduce((t, o) => t + o.saldo, 0));
+  const daftar = el('daftarUtang');
+  daftar.innerHTML = '';
+  if (!belum.length) daftar.textContent = 'Tidak ada utang.';
+  belum.forEach(o => {
+    const li = document.createElement('li');
+    li.textContent = o.nama + ': ' + rupiah(o.saldo) + '\n' + o.catatan.slice(-5).map(u =>
+      new Date(u.waktu).toLocaleDateString('id-ID') + (u.jumlah > 0 ? ' utang ' : ' bayar ') +
+      rupiah(Math.abs(u.jumlah)) + (u.ket ? ' (' + u.ket + ')' : '')).join('\n');
+    const bayar = document.createElement('button');
+    bayar.textContent = 'Terima pembayaran';
+    bayar.onclick = () => {
+      const teks = prompt('Jumlah dibayar ' + o.nama + ' (angka saja)', o.saldo);
+      if (teks === null) return;
+      const n = Number(teks);
+      if (!(n > 0 && n <= o.saldo)) return alert('Isi angka 1 sampai ' + o.saldo + ', tanpa titik');
+      if (catatUtang(o.nama, -n, '')) tampilkanUtang();
+    };
+    li.append(bayar);
+    daftar.append(li);
+  });
+}
+
 function tampilkan() {
+  tampilkanUtang();
   cekCadangan();
   isiPilihan();
   const kata = el('cari').value.toLowerCase();
@@ -328,7 +423,7 @@ el('backupSekarang').onclick = () => el('tombolBackup').click();
 el('tombolBackup').onclick = () => {
   let riwayat = [];
   try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
-  const isi = JSON.stringify({ barang, riwayat });
+  const isi = JSON.stringify({ barang, riwayat, utang: bacaUtang() });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([isi], { type: 'application/json' }));
   a.download = 'cadangan-kasir-' + new Date().toLocaleDateString('sv') + '.json';
@@ -345,6 +440,7 @@ el('filePulih').onchange = async e => {
     if (!Array.isArray(data.barang) || !Array.isArray(data.riwayat)) throw new Error();
     if (confirm('Data sekarang akan diganti dengan isi cadangan. Lanjutkan?')) {
       localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(data.riwayat));
+      if (Array.isArray(data.utang)) tulisUtang(data.utang);
       barang = data.barang;
       simpan();
       batalUbah();

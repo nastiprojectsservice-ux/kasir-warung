@@ -117,10 +117,13 @@
   .tombolDialog button { flex: 1; padding: 14px; font-size: 16px; }
   .tombolDialog .utama { background: #0f6b47; color: #fff; }
   #tombolReset { width: 100%; padding: 14px; border-color: #b3261e; color: #b3261e; }
+  .chip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }
+  .chip button { flex: none; border-radius: 20px; padding: 8px 14px; font-size: 14px; }
+  .chip button.aktif { background: #0f6b47; color: #fff; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 19)</span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 21)</span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -146,9 +149,12 @@
         <option>pcs</option><option>bungkus</option><option>kg</option>
         <option>liter</option><option>renteng</option><option>dus</option>
       </select>
+      <select id="kategori" aria-label="Kategori"></select>
       <button id="tombolSimpan">Tambah barang</button>
     </form>
+    <p><button id="tambahKategori">+ Tambah kategori</button> <button id="hapusKategori">Hapus kategori buatan</button></p>
     <input id="cari" placeholder="Cari barang">
+    <div id="chipBarang" class="chip"></div>
     <ul id="daftar"></ul>
     <h2>Cadangan data</h2>
     <p><button id="tombolBackup">Simpan cadangan</button></p>
@@ -159,6 +165,7 @@
   <section id="transaksi" hidden>
     <h2>1. Pilih barang</h2>
     <input id="cariJual" type="search" placeholder="Cari nama barang">
+    <div id="chipJual" class="chip"></div>
     <div id="pilihan"></div>
     <h2>2. Keranjang</h2>
     <ul id="keranjang"></ul>
@@ -220,6 +227,7 @@
   <section id="stok" hidden>
     <div id="ringkasStok" class="papan"></div>
     <input id="cariStok" type="search" placeholder="🔍 Cari barang" style="margin-top:14px">
+    <div id="chipStok" class="chip"></div>
     <ul id="daftarStok"></ul>
   </section>
 </main>
@@ -241,7 +249,7 @@
 
 <script>
 // Pengganti alert, confirm, dan prompt. Hasilnya null kalau dibatalkan.
-function jendela(pesan, pakaiBatal, awal) {
+function jendela(pesan, pakaiBatal, awal, huruf) {
   return new Promise(selesai => {
     const d = document.createElement('dialog');
     const p = document.createElement('p');
@@ -250,7 +258,7 @@ function jendela(pesan, pakaiBatal, awal) {
     let isian;
     if (awal !== undefined) {
       isian = document.createElement('input');
-      isian.inputMode = 'decimal';
+      isian.inputMode = huruf ? 'text' : 'decimal';
       isian.value = awal;
       d.append(isian);
     }
@@ -293,7 +301,8 @@ const totalBelanja = () => keranjang.reduce((t, i) => t + i.subtotal, 0);
 
 function isiPilihan() {
   const kata = el('cariJual').value.trim().toLowerCase();
-  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata));
+  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipJual', kata));
+  gambarChip('chipJual', isiPilihan);
   const kotak = el('pilihan');
   kotak.innerHTML = '';
   if (!hasil.length) kotak.textContent = barang.length ? 'Barang tidak ditemukan' : 'Isi Daftar Barang dulu';
@@ -672,8 +681,9 @@ function tampilkanStok() {
     buat('div', perlu.map(b => b.nama).join(', ') || 'Belum ada yang menipis')
   );
   const kata = el('cariStok').value.trim().toLowerCase();
+  gambarChip('chipStok', tampilkanStok);
   const urutan = b => menipis(b) ? 0 : b.stok === undefined ? 2 : 1;
-  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata))
+  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipStok', kata))
     .sort((a, b) => urutan(a) - urutan(b) || a.nama.localeCompare(b.nama));
   const daftar = el('daftarStok');
   daftar.innerHTML = '';
@@ -805,7 +815,68 @@ el('bagikanStruk').onclick = async () => {
 el('cetakStruk').onclick = () => print();
 el('tutupStruk').onclick = () => el('struk').hidden = true;
 
+const KUNCI_KATEGORI = 'kasir_kategori';
+const KATEGORI_AWAL = ['Sembako', 'Makanan & Camilan', 'Minuman', 'Rokok', 'Sabun & Kebersihan', 'Lainnya'];
+const katDipilih = { chipBarang: 'Semua', chipJual: 'Semua', chipStok: 'Semua' };
+
+function kategoriBuatan() {
+  try { return JSON.parse(localStorage.getItem(KUNCI_KATEGORI)) || []; } catch (e) { return []; }
+}
+function simpanKategori(data) {
+  try { localStorage.setItem(KUNCI_KATEGORI, JSON.stringify(data)); }
+  catch (e) { alert('Kategori gagal disimpan'); }
+}
+const semuaKategori = () => [...KATEGORI_AWAL, ...kategoriBuatan()];
+const kategoriBarang = b => b.kategori || 'Lainnya';
+
+// Saat mencari, semua kategori ikut dicari
+const sesuai = (b, chip, kata) => kata || katDipilih[chip] === 'Semua' || kategoriBarang(b) === katDipilih[chip];
+
+function gambarChip(id, segarkan) {
+  const posisi = el(id).scrollLeft;
+  el(id).replaceChildren(...['Semua', ...semuaKategori()].map(k => {
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.textContent = k;
+    if (katDipilih[id] === k) t.className = 'aktif';
+    t.onclick = () => { katDipilih[id] = k; segarkan(); };
+    return t;
+  }));
+  el(id).scrollLeft = posisi;
+}
+
+function isiKategori(pilih) {
+  const nilai = pilih || el('kategori').value || 'Lainnya';
+  el('kategori').replaceChildren(...semuaKategori().map(k => new Option('Kategori: ' + k, k)));
+  el('kategori').value = nilai;
+}
+
+el('tambahKategori').onclick = async () => {
+  const teks = await jendela('Nama kategori baru', true, '', true);
+  if (teks === null) return;
+  const nama = teks.trim();
+  if (!nama) return;
+  if (['Semua', ...semuaKategori()].some(k => k.toLowerCase() === nama.toLowerCase())) return alert('Kategori itu sudah ada');
+  simpanKategori([...kategoriBuatan(), nama]);
+  isiKategori(nama);
+  tampilkan();
+};
+
+el('hapusKategori').onclick = async () => {
+  const nama = el('kategori').value;
+  if (KATEGORI_AWAL.includes(nama)) return alert('Pilih dulu kategori buatanmu di daftar kategori. Enam kategori awal tidak bisa dihapus.');
+  if (!await jendela('Hapus kategori ' + nama + '? Barangnya pindah ke Lainnya.', true)) return;
+  barang.forEach(b => { if (b.kategori === nama) b.kategori = 'Lainnya'; });
+  simpan();
+  simpanKategori(kategoriBuatan().filter(k => k !== nama));
+  Object.keys(katDipilih).forEach(k => katDipilih[k] = 'Semua');
+  isiKategori('Lainnya');
+  tampilkan();
+};
+
 function tampilkan() {
+  isiKategori();
+  gambarChip('chipBarang', tampilkan);
   tampilkanHome();
   tampilkanUtang();
   cekCadangan();
@@ -813,7 +884,7 @@ function tampilkan() {
   const kata = el('cari').value.toLowerCase();
   const daftar = el('daftar');
   daftar.innerHTML = '';
-  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata));
+  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipBarang', kata));
   if (hasil.length === 0) {
     daftar.textContent = barang.length ? 'Barang tidak ditemukan.' : 'Belum ada barang. Isi form di atas.';
     return;
@@ -821,7 +892,7 @@ function tampilkan() {
   hasil.forEach(b => {
     const li = document.createElement('li');
     const info = document.createElement('span');
-    info.textContent = b.nama + ': Rp' + b.harga.toLocaleString('id-ID') + ' / ' + b.satuan;
+    info.textContent = b.nama + ': Rp' + b.harga.toLocaleString('id-ID') + ' / ' + b.satuan + ' · ' + kategoriBarang(b);
     const ubah = document.createElement('button');
     ubah.textContent = 'Ubah';
     ubah.onclick = () => {
@@ -829,6 +900,7 @@ function tampilkan() {
       el('nama').value = b.nama;
       el('harga').value = b.harga;
       el('satuan').value = b.satuan;
+      el('kategori').value = kategoriBarang(b);
       el('tombolSimpan').textContent = 'Simpan perubahan';
       scrollTo(0, 0);
     };
@@ -849,6 +921,7 @@ function tampilkan() {
 function batalUbah() {
   idUbah = null;
   el('formBarang').reset();
+  el('kategori').value = 'Lainnya';
   el('tombolSimpan').textContent = 'Tambah barang';
 }
 
@@ -857,7 +930,8 @@ el('formBarang').onsubmit = e => {
   const data = {
     nama: el('nama').value.trim(),
     harga: Number(el('harga').value),
-    satuan: el('satuan').value
+    satuan: el('satuan').value,
+    kategori: el('kategori').value
   };
   if (!data.nama) return;
   const rapikan = n => n.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -889,7 +963,7 @@ el('tombolReset').onclick = async () => {
   if (!await jendela('Reset akan mengosongkan barang, stok, riwayat, utang, dan nama warung di HP ini. Sudah simpan cadangan?', true)) return;
   if (!await jendela('Yakin hapus semua? Tindakan ini tidak bisa dibatalkan.', true)) return;
   try {
-    ['kasir_barang', 'kasir_riwayat', 'kasir_utang', 'kasir_cadangan', 'kasir_toko'].forEach(k => localStorage.removeItem(k));
+    ['kasir_barang', 'kasir_riwayat', 'kasir_utang', 'kasir_cadangan', 'kasir_toko', 'kasir_kategori'].forEach(k => localStorage.removeItem(k));
   } catch (e) { return alert('Data gagal dihapus'); }
   await jendela('Semua data sudah dikosongkan.');
   location.reload();
@@ -898,10 +972,10 @@ el('tombolReset').onclick = async () => {
 el('tombolBackup').onclick = () => {
   let riwayat = [];
   try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
-  const isi = JSON.stringify({ barang, riwayat, utang: bacaUtang() });
+  const isi = JSON.stringify({ barang, riwayat, utang: bacaUtang(), kategori: kategoriBuatan() });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([isi], { type: 'application/json' }));
-  a.download = 'cadangan-kasir-' + new Date().toLocaleDateString('sv') + '.json';
+  a.href = URL.createObjectURL(new Blob([isi], { type: 'text/plain' }));
+  a.download = 'cadangan-kasir-' + new Date().toLocaleDateString('sv') + '.txt';
   a.click();
   try { localStorage.setItem(KUNCI_CADANGAN, Date.now()); } catch (e) {}
   cekCadangan();
@@ -911,18 +985,21 @@ el('filePulih').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
+    const data = JSON.parse((await file.text()).trim());
     if (!Array.isArray(data.barang) || !Array.isArray(data.riwayat)) throw new Error();
     if (await jendela('Data sekarang akan diganti dengan isi cadangan. Lanjutkan?', true)) {
       localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(data.riwayat));
       if (Array.isArray(data.utang)) tulisUtang(data.utang);
+      if (Array.isArray(data.kategori)) simpanKategori(data.kategori);
       barang = data.barang;
       simpan();
       batalUbah();
       tampilkan();
       alert('Data berhasil dipulihkan');
     }
-  } catch (err) { alert('File cadangan tidak bisa dibaca'); }
+  } catch (err) {
+    alert('Gagal memulihkan "' + file.name + '" (' + file.size + ' byte). Rincian: ' + (err.message || 'isi file bukan cadangan kasir'));
+  }
   e.target.value = '';
 };
 

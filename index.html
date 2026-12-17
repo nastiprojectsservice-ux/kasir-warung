@@ -131,10 +131,12 @@
   .merek { line-height: 1.2; }
   .merek small { display: block; font-size: 13px; font-weight: 400; }
   .namaPembeli { font-size: 18px; font-weight: 700; }
+  #keranjang li .ubahHarga { flex-basis: 100%; }
+  #keranjang li .ubahHarga.khusus { background: #ffe8ad; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 26</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 27</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -341,7 +343,7 @@ function aturJumlah(i, jumlah) {
 function masukkan(b) {
   const ada = keranjang.find(i => i.id === b.id);
   if (ada) return aturJumlah(ada, ada.jumlah + 1);
-  keranjang.push({ id: b.id, nama: b.nama, satuan: b.satuan, harga: b.harga, jumlah: 1, subtotal: b.harga });
+  keranjang.push({ id: b.id, nama: b.nama, satuan: b.satuan, harga: b.harga, hargaNormal: b.harga, jumlah: 1, subtotal: b.harga });
   tampilkanKeranjang();
 }
 
@@ -368,7 +370,17 @@ function tampilkanKeranjang() {
     isi.inputMode = 'decimal';
     isi.value = i.jumlah;
     isi.onchange = () => aturJumlah(i, Number(isi.value));
-    li.append(info, tombol('−', () => aturJumlah(i, i.jumlah - 1)), isi, tombol('+', () => aturJumlah(i, i.jumlah + 1)), hapus);
+    const ubahHarga = tombol(i.harga === i.hargaNormal ? '✏️ Ubah harga' : '✏️ Harga khusus (normal ' + rupiah(i.hargaNormal) + ')', async () => {
+      const teks = await jendela('Harga ' + i.nama + ' per ' + i.satuan + ' untuk pembeli ini. Harga normal ' + rupiah(i.hargaNormal), true, i.harga);
+      if (teks === null) return;
+      const rapi = String(teks).trim();
+      if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(rapi) || !(Number(rapi.replace(/\./g, '')) > 0)) return alert('Isi harga dengan angka, misalnya 2500');
+      i.harga = Number(rapi.replace(/\./g, ''));
+      i.subtotal = Math.round(i.harga * i.jumlah);
+      tampilkanKeranjang();
+    });
+    ubahHarga.className = 'ubahHarga' + (i.harga === i.hargaNormal ? '' : ' khusus');
+    li.append(info, ubahHarga, tombol('−', () => aturJumlah(i, i.jumlah - 1)), isi, tombol('+', () => aturJumlah(i, i.jumlah + 1)), hapus);
     el('keranjang').append(li);
   });
   el('total').textContent = rupiah(totalBelanja());
@@ -496,7 +508,7 @@ function tampilkanRiwayat() {
     const rincian = document.createElement('details');
     rincian.append(
       buat('summary', 'Lihat ' + t.item.length + ' barang'),
-      buat('div', t.item.map(i => i.nama + '\n   ' + i.jumlah + ' ' + i.satuan + ' × ' + rupiah(i.harga) + ' = ' + rupiah(i.subtotal)).join('\n') +
+      buat('div', t.item.map(i => i.nama + (i.hargaNormal && i.harga !== i.hargaNormal ? ' (harga khusus)' : '') + '\n   ' + i.jumlah + ' ' + i.satuan + ' × ' + rupiah(i.harga) + ' = ' + rupiah(i.subtotal)).join('\n') +
         '\nDibayar: ' + rupiah(t.bayar) + (t.utang ? '\nUtang: ' + rupiah(t.utang) : '\nKembali: ' + rupiah(t.bayar - t.total)), 'rincian')
     );
     const batal = buat('button', 'Batalkan transaksi', 'hapusTrx');

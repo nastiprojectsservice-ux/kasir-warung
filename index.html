@@ -110,10 +110,16 @@
     #struk .kotak { padding: 0; border-radius: 0; }
     .aksi { display: none; }
   }
+  dialog { border: 0; border-top: 8px solid #ffc53d; border-radius: 18px; padding: 20px; width: calc(100% - 40px); max-width: 360px; background: #fff; color: #16261e; box-shadow: 0 10px 30px #0005; }
+  dialog::backdrop { background: #0006; }
+  dialog p { font-size: 18px; line-height: 1.5; margin: 0 0 16px; text-align: center; overflow-wrap: anywhere; }
+  .tombolDialog { display: flex; gap: 8px; }
+  .tombolDialog button { flex: 1; padding: 14px; font-size: 16px; }
+  .tombolDialog .utama { background: #0f6b47; color: #fff; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 17)</span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 18)</span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -231,6 +237,40 @@
 </div>
 
 <script>
+// Pengganti alert, confirm, dan prompt. Hasilnya null kalau dibatalkan.
+function jendela(pesan, pakaiBatal, awal) {
+  return new Promise(selesai => {
+    const d = document.createElement('dialog');
+    const p = document.createElement('p');
+    p.textContent = pesan;
+    d.append(p);
+    let isian;
+    if (awal !== undefined) {
+      isian = document.createElement('input');
+      isian.inputMode = 'decimal';
+      isian.value = awal;
+      d.append(isian);
+    }
+    const baris = document.createElement('div');
+    baris.className = 'tombolDialog';
+    const tutup = hasil => { d.close(); d.remove(); selesai(hasil); };
+    const tombol = (teks, kelas, hasil) => {
+      const t = document.createElement('button');
+      t.textContent = teks;
+      t.className = kelas;
+      t.onclick = () => tutup(hasil());
+      baris.append(t);
+    };
+    if (pakaiBatal) tombol('Batal', '', () => null);
+    tombol(pakaiBatal ? 'Ya, lanjutkan' : 'Oke', 'utama', () => isian ? isian.value : true);
+    d.append(baris);
+    d.oncancel = e => { e.preventDefault(); tutup(null); };
+    document.body.append(d);
+    d.showModal();
+  });
+}
+const alert = pesan => { jendela(pesan); };
+
 const el = id => document.getElementById(id);
 const KUNCI = 'kasir_barang';
 let barang = [];
@@ -369,8 +409,8 @@ function selesai(utang) {
   cekCadangan();
 }
 
-function batalkanTransaksi(t) {
-  if (!confirm('Batalkan transaksi ' + rupiah(t.total) + ' pada ' + new Date(t.waktu).toLocaleString('id-ID') + '?')) return;
+async function batalkanTransaksi(t) {
+  if (!await jendela('Batalkan transaksi ' + rupiah(t.total) + ' pada ' + new Date(t.waktu).toLocaleString('id-ID') + '?', true)) return;
   try {
     const riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || [];
     localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat.filter(x => x.waktu !== t.waktu)));
@@ -514,8 +554,8 @@ function tampilkanUtang() {
       rupiah(Math.abs(u.jumlah)) + (u.ket ? ' (' + u.ket + ')' : '')).join('\n');
     const bayar = document.createElement('button');
     bayar.textContent = 'Terima pembayaran';
-    bayar.onclick = () => {
-      const teks = prompt('Jumlah dibayar ' + o.nama + ' (angka saja)', o.saldo);
+    bayar.onclick = async () => {
+      const teks = await jendela('Jumlah dibayar ' + o.nama + ' (angka saja)', true, o.saldo);
       if (teks === null) return;
       const n = Number(teks);
       if (!(n > 0 && n <= o.saldo)) return alert('Isi angka 1 sampai ' + o.saldo + ', tanpa titik');
@@ -611,8 +651,8 @@ function ubahStok(item, arah) {
   tampilkanStok();
 }
 
-function mintaAngka(pesan, awal) {
-  const teks = prompt(pesan, awal);
+async function mintaAngka(pesan, awal) {
+  const teks = await jendela(pesan, true, awal);
   if (teks === null) return null;
   const n = Number(teks.trim().replace(',', '.'));
   if (teks.trim() === '' || !(n >= 0)) { alert('Isi angka 0 atau lebih'); return null; }
@@ -640,10 +680,10 @@ function tampilkanStok() {
     li.append(buat('b', b.nama), buat('div', b.stok === undefined ? 'Stok belum diisi' :
       'Sisa ' + b.stok + ' ' + b.satuan + ' (batas minimal ' + b.stokMin + ')' + (menipis(b) ? ' ⚠️' : '')));
     const atur = buat('button', b.stok === undefined ? 'Isi stok' : 'Hitung ulang');
-    atur.onclick = () => {
-      const stok = mintaAngka('Sisa ' + b.nama + ' sekarang (' + b.satuan + ')', b.stok ?? '');
+    atur.onclick = async () => {
+      const stok = await mintaAngka('Sisa ' + b.nama + ' sekarang (' + b.satuan + ')', b.stok ?? '');
       if (stok === null) return;
-      const min = mintaAngka('Ingatkan belanja kalau sisa sampai berapa?', b.stokMin ?? 5);
+      const min = await mintaAngka('Ingatkan belanja kalau sisa sampai berapa?', b.stokMin ?? 5);
       if (min === null) return;
       Object.assign(b, { stok, stokMin: min });
       simpan();
@@ -652,8 +692,8 @@ function tampilkanStok() {
     li.append(atur);
     if (b.stok !== undefined) {
       const masuk = buat('button', '+ Barang masuk');
-      masuk.onclick = () => {
-        const n = mintaAngka('Berapa ' + b.satuan + ' ' + b.nama + ' yang masuk?', '');
+      masuk.onclick = async () => {
+        const n = await mintaAngka('Berapa ' + b.satuan + ' ' + b.nama + ' yang masuk?', '');
         if (n === null) return;
         b.stok = bulat(b.stok + n);
         simpan();
@@ -791,8 +831,8 @@ function tampilkan() {
     };
     const hapus = document.createElement('button');
     hapus.textContent = 'Hapus';
-    hapus.onclick = () => {
-      if (!confirm('Hapus ' + b.nama + '?')) return;
+    hapus.onclick = async () => {
+      if (!await jendela('Hapus ' + b.nama + '?', true)) return;
       barang = barang.filter(x => x.id !== b.id);
       if (idUbah === b.id) batalUbah();
       simpan();
@@ -860,7 +900,7 @@ el('filePulih').onchange = async e => {
   try {
     const data = JSON.parse(await file.text());
     if (!Array.isArray(data.barang) || !Array.isArray(data.riwayat)) throw new Error();
-    if (confirm('Data sekarang akan diganti dengan isi cadangan. Lanjutkan?')) {
+    if (await jendela('Data sekarang akan diganti dengan isi cadangan. Lanjutkan?', true)) {
       localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(data.riwayat));
       if (Array.isArray(data.utang)) tulisUtang(data.utang);
       barang = data.barang;

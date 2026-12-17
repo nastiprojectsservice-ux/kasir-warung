@@ -120,10 +120,16 @@
   .chip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }
   .chip button { flex: none; border-radius: 20px; padding: 8px 14px; font-size: 14px; }
   .chip button.aktif { background: #0f6b47; color: #fff; }
+  #laris li { display: block; background: #fff; color: #16261e; border: 2px solid #0f6b47; }
+  #laris li:nth-child(odd) { background: #0f6b47; color: #fff; }
+  .namaLaris { font-size: 21px; font-weight: 800; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .rincianLaris { display: grid; grid-template-columns: 100px 1fr; row-gap: 4px; font-size: 15px; }
+  .rincianLaris span:nth-child(even) { font-weight: 600; }
+  #laris .rincianLaris span { min-width: 0; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 21)</span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 22)</span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -640,9 +646,17 @@ function tampilkanRekap() {
   }));
 
   const urut = Object.values(barangLaku).sort((a, b) => b.kali - a.kali || b.nilai - a.nilai).slice(0, 10);
-  el('laris').replaceChildren(...urut.map((b, n) => buat('li',
-    (['🥇', '🥈', '🥉'][n] || (n + 1) + '.') + ' ' + b.nama + ': ' + b.kali + ' kali dibeli, ' +
-    Math.round(b.qty * 1000) / 1000 + ' ' + b.satuan + ', ' + rupiah(b.nilai))));
+  el('laris').replaceChildren(...urut.map((b, n) => {
+    const li = buat('li', '');
+    const rincian = buat('div', '', 'rincianLaris');
+    rincian.append(
+      buat('span', 'Dibeli'), buat('span', b.kali + ' kali'),
+      buat('span', 'Terjual'), buat('span', Math.round(b.qty * 1000) / 1000 + ' ' + b.satuan),
+      buat('span', 'Penjualan'), buat('span', rupiah(b.nilai))
+    );
+    li.append(buat('div', (['🥇', '🥈', '🥉'][n] || (n + 1) + '.') + ' ' + b.nama, 'namaLaris'), rincian);
+    return li;
+  }));
   if (!urut.length) el('laris').textContent = 'Belum ada penjualan di periode ini.';
 }
 

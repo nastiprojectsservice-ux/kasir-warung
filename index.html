@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kasir Warung</title>
+<title>Maretong</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="logo-192.png">
 <link rel="apple-touch-icon" href="logo-192.png">
@@ -128,10 +128,12 @@
   .rincianLaris { display: grid; grid-template-columns: 100px 1fr; row-gap: 4px; font-size: 15px; }
   .rincianLaris span:nth-child(even) { font-weight: 600; }
   #laris .rincianLaris span { min-width: 0; }
+  .merek { line-height: 1.2; }
+  .merek small { display: block; font-size: 13px; font-weight: 400; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span>Kasir Warung (versi 23)</span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 24</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>

@@ -1,6 +1,6 @@
 {
-  "name": "Kasir Warung",
-  "short_name": "Kasir",
+  "name": "Maretong",
+  "short_name": "Maretong",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f3f6f4",
@@ -24,5 +24,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "description": "Aplikasi kasir pintar"
 }

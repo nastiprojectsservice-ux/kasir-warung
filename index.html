@@ -133,10 +133,12 @@
   .namaPembeli { font-size: 18px; font-weight: 700; }
   #keranjang li .ubahHarga { flex-basis: 100%; }
   #keranjang li .ubahHarga.khusus { background: #ffe8ad; }
+  #tombolGrosir { width: 100%; padding: 14px; }
+  #tombolGrosir[aria-pressed="true"] { background: #ffc53d; border-color: #ffc53d; color: #16261e; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 27</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 28</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -158,6 +160,7 @@
     <form id="formBarang">
       <input id="nama" placeholder="Nama barang" required>
       <input id="harga" type="number" min="1" placeholder="Harga jual (Rp)" required>
+      <input id="hargaGrosir" type="number" min="1" placeholder="Harga grosir (Rp), boleh kosong">
       <select id="satuan">
         <option>pcs</option><option>bungkus</option><option>kg</option>
         <option>liter</option><option>renteng</option><option>dus</option>
@@ -176,6 +179,7 @@
     <p><button id="tombolReset">🗑️ Reset semua data</button></p>
   </section>
   <section id="transaksi" hidden>
+    <button id="tombolGrosir" type="button" aria-pressed="false">🏪 Pembelian Grosir: MATI</button>
     <h2>1. Pilih barang</h2>
     <input id="cariJual" type="search" placeholder="Cari nama barang">
     <div id="chipJual" class="chip"></div>
@@ -312,6 +316,25 @@ let keranjang = [];
 const rupiah = n => 'Rp' + n.toLocaleString('id-ID');
 const totalBelanja = () => keranjang.reduce((t, i) => t + i.subtotal, 0);
 
+let modeGrosir = false;
+const hargaDasar = b => modeGrosir && b.hargaGrosir ? b.hargaGrosir : b.harga;
+const pakaiGrosir = b => modeGrosir && !!b.hargaGrosir;
+
+function aturGrosir(aktif) {
+  modeGrosir = aktif;
+  el('tombolGrosir').textContent = '🏪 Pembelian Grosir: ' + (aktif ? 'AKTIF' : 'MATI');
+  el('tombolGrosir').setAttribute('aria-pressed', aktif);
+  keranjang.forEach(i => {
+    const b = barang.find(x => x.id === i.id);
+    if (!b) return;
+    i.harga = i.hargaNormal = hargaDasar(b);
+    i.grosir = pakaiGrosir(b);
+    i.subtotal = Math.round(i.harga * i.jumlah);
+  });
+  isiPilihan();
+  tampilkanKeranjang();
+}
+
 function isiPilihan() {
   const kata = el('cariJual').value.trim().toLowerCase();
   const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipJual', kata));
@@ -322,7 +345,7 @@ function isiPilihan() {
   hasil.forEach(b => {
     const t = document.createElement('button');
     const harga = document.createElement('small');
-    harga.textContent = rupiah(b.harga) + ' / ' + b.satuan;
+    harga.textContent = rupiah(hargaDasar(b)) + ' / ' + b.satuan + (pakaiGrosir(b) ? ' (grosir)' : '');
     t.append(b.nama, harga);
     t.onclick = () => masukkan(b);
     kotak.append(t);
@@ -343,7 +366,7 @@ function aturJumlah(i, jumlah) {
 function masukkan(b) {
   const ada = keranjang.find(i => i.id === b.id);
   if (ada) return aturJumlah(ada, ada.jumlah + 1);
-  keranjang.push({ id: b.id, nama: b.nama, satuan: b.satuan, harga: b.harga, hargaNormal: b.harga, jumlah: 1, subtotal: b.harga });
+  keranjang.push({ id: b.id, nama: b.nama, satuan: b.satuan, harga: hargaDasar(b), hargaNormal: hargaDasar(b), grosir: pakaiGrosir(b), jumlah: 1, subtotal: hargaDasar(b) });
   tampilkanKeranjang();
 }
 
@@ -370,8 +393,8 @@ function tampilkanKeranjang() {
     isi.inputMode = 'decimal';
     isi.value = i.jumlah;
     isi.onchange = () => aturJumlah(i, Number(isi.value));
-    const ubahHarga = tombol(i.harga === i.hargaNormal ? '✏️ Ubah harga' : '✏️ Harga khusus (normal ' + rupiah(i.hargaNormal) + ')', async () => {
-      const teks = await jendela('Harga ' + i.nama + ' per ' + i.satuan + ' untuk pembeli ini. Harga normal ' + rupiah(i.hargaNormal), true, i.harga);
+    const ubahHarga = tombol(i.harga === i.hargaNormal ? '✏️ Ubah harga' : '✏️ Harga khusus (awal ' + rupiah(i.hargaNormal) + ')', async () => {
+      const teks = await jendela('Harga ' + i.nama + ' per ' + i.satuan + ' untuk pembeli ini. Harga awal ' + rupiah(i.hargaNormal), true, i.harga);
       if (teks === null) return;
       const rapi = String(teks).trim();
       if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(rapi) || !(Number(rapi.replace(/\./g, '')) > 0)) return alert('Isi harga dengan angka, misalnya 2500');
@@ -414,6 +437,7 @@ el('formUtang').onsubmit = e => {
   cekCadangan();
 };
 
+el('tombolGrosir').onclick = () => aturGrosir(!modeGrosir);
 el('tombolUtang').onclick = () => selesai(true);
 el('formBayar').onsubmit = e => { e.preventDefault(); selesai(false); };
 
@@ -437,6 +461,7 @@ function selesai(utang) {
   tampilkanStruk({ waktu, nama, item: keranjang.slice(), total, bayar, utang: utang ? total - bayar : 0 });
   tampilkanUtang();
   keranjang = [];
+  aturGrosir(false);
   el('cariJual').value = '';
   isiPilihan();
   el('formBayar').reset();
@@ -796,6 +821,7 @@ function teksStruk(t) {
   ];
   const namaPembeli = t.nama || (pembeli && pembeli.nama);
   if (namaPembeli) baris.push(...potong('Nama   : ' + namaPembeli));
+  if (t.item.some(i => i.grosir)) baris.push(...tengah('** HARGA GROSIR **'));
   baris.push(garis);
   t.item.forEach(i => {
     baris.push(...potong(i.nama), ...duaSisi('  ' + i.jumlah + ' ' + i.satuan + ' x ' + i.harga.toLocaleString('id-ID'), i.subtotal.toLocaleString('id-ID')));
@@ -931,7 +957,7 @@ function tampilkan() {
   hasil.forEach(b => {
     const li = document.createElement('li');
     const info = document.createElement('span');
-    info.textContent = b.nama + ': Rp' + b.harga.toLocaleString('id-ID') + ' / ' + b.satuan + ' · ' + kategoriBarang(b);
+    info.textContent = b.nama + ': Rp' + b.harga.toLocaleString('id-ID') + ' / ' + b.satuan + ' · ' + kategoriBarang(b) + (b.hargaGrosir ? ' · grosir ' + rupiah(b.hargaGrosir) : '');
     const ubah = document.createElement('button');
     ubah.textContent = 'Ubah';
     ubah.onclick = () => {
@@ -939,6 +965,7 @@ function tampilkan() {
       el('nama').value = b.nama;
       el('harga').value = b.harga;
       el('satuan').value = b.satuan;
+      el('hargaGrosir').value = b.hargaGrosir || '';
       el('kategori').value = kategoriBarang(b);
       el('tombolSimpan').textContent = 'Simpan perubahan';
       scrollTo(0, 0);
@@ -970,6 +997,7 @@ el('formBarang').onsubmit = e => {
     nama: el('nama').value.trim(),
     harga: Number(el('harga').value),
     satuan: el('satuan').value,
+    hargaGrosir: Number(el('hargaGrosir').value) || 0,
     kategori: el('kategori').value
   };
   if (!data.nama) return;

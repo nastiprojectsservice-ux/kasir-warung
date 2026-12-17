@@ -95,11 +95,18 @@
   nav button small { display: block; margin-top: 2px; color: #51665b; font-size: 12px; }
   nav button[data-hal="transaksi"] { background: #ffc53d; }
   nav button[data-hal="transaksi"] small { color: #16261e; }
+  #infoHome { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  #infoHome button { background: #0f6b47; color: #fff; border: 0; border-radius: 18px; padding: 16px 8px; font-size: 13px; }
+  #infoHome strong { display: block; margin-top: 6px; font-size: 22px; color: #ffc53d; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 15)</span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 16)</span></header>
 <main>
+<div id="infoHome">
+    <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
+    <button id="kartuBelanja">🛍️ Perlu dibelanjakan<strong id="homeBelanja"></strong></button>
+  </div>
 <nav>
   <button data-hal="barang"><b>Daftar Barang</b><small>Tambah dan ubah harga</small></button>
   <button data-hal="transaksi"><b>Transaksi</b><small>Layani pembeli</small></button>
@@ -629,7 +636,20 @@ function tampilkanStok() {
 }
 el('cariStok').oninput = tampilkanStok;
 
+function tampilkanHome() {
+  let riwayat = [];
+  try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
+  const hariIni = kodeTanggal(Date.now());
+  el('homeOmzet').textContent = rupiah(riwayat.filter(t => kodeTanggal(t.waktu) === hariIni).reduce((j, t) => j + t.total, 0));
+  el('homeBelanja').textContent = barang.filter(menipis).length + ' barang';
+}
+
+const bukaMenu = hal => document.querySelector('nav button[data-hal="' + hal + '"]').click();
+el('kartuOmzet').onclick = () => bukaMenu('riwayat');
+el('kartuBelanja').onclick = () => bukaMenu('stok');
+
 function tampilkan() {
+  tampilkanHome();
   tampilkanUtang();
   cekCadangan();
   isiPilihan();
@@ -698,6 +718,8 @@ el('cari').oninput = tampilkan;
 function keHome() {
   document.querySelectorAll('section').forEach(s => s.hidden = true);
   document.querySelector('nav').hidden = false;
+  el('infoHome').hidden = false;
+  tampilkanHome();
   el('kembaliMenu').hidden = true;
   scrollTo(0, 0);
 }
@@ -742,6 +764,7 @@ document.querySelectorAll('nav button').forEach(tombol => {
     document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tombol.dataset.hal);
     if (tombol.dataset.hal === 'stok') tampilkanStok();
     document.querySelector('nav').hidden = true;
+    el('infoHome').hidden = true;
     el('kembaliMenu').hidden = false;
     history.pushState({ hal: tombol.dataset.hal }, '');
     scrollTo(0, 0);

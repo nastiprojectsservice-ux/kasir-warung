@@ -135,10 +135,12 @@
   #keranjang li .ubahHarga.khusus { background: #ffe8ad; }
   #tombolGrosir { width: 100%; padding: 14px; }
   #tombolGrosir[aria-pressed="true"] { background: #ffc53d; border-color: #ffc53d; color: #16261e; }
+  nav button[data-hal="data"] { grid-column: 1 / -1; }
+  nav button[data-hal="data"]::before { content: "💾"; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 28</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 29</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -151,6 +153,7 @@
   <button data-hal="utang"><b>Utang</b><small>Catat kasbon</small></button>
   <button data-hal="stok"><b>Stok</b><small>Sisa dan belanjaan</small></button>
   <button data-hal="rekap"><b>Rekap</b><small>Laris dan omzet</small></button>
+  <button data-hal="data"><b>Cadangan Data</b><small>Simpan, pulihkan, reset</small></button>
 </nav>
   <div id="pengingat" hidden>
     <p id="pesanPengingat"></p>
@@ -172,12 +175,7 @@
     <input id="cari" placeholder="Cari barang">
     <div id="chipBarang" class="chip"></div>
     <ul id="daftar"></ul>
-    <h2>Cadangan data</h2>
-    <p><button id="tombolBackup">Simpan cadangan</button></p>
-    <p><label>Pulihkan dari file cadangan: <input id="filePulih" type="file"></label></p>
-    <h2>Mulai dari awal</h2>
-    <p><button id="tombolReset">🗑️ Reset semua data</button></p>
-  </section>
+      </section>
   <section id="transaksi" hidden>
     <button id="tombolGrosir" type="button" aria-pressed="false">🏪 Pembelian Grosir: MATI</button>
     <h2>1. Pilih barang</h2>
@@ -246,6 +244,13 @@
     <input id="cariStok" type="search" placeholder="🔍 Cari barang" style="margin-top:14px">
     <div id="chipStok" class="chip"></div>
     <ul id="daftarStok"></ul>
+  </section>
+  <section id="data" hidden>
+    <h2>Cadangan data</h2>
+    <p><button id="tombolBackup">Simpan cadangan</button></p>
+    <p><label>Pulihkan dari file cadangan: <input id="filePulih" type="file"></label></p>
+    <h2>Mulai dari awal</h2>
+    <p><button id="tombolReset">🗑️ Reset semua data</button></p>
   </section>
 </main>
 <div id="struk" hidden>

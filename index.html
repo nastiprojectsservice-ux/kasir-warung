@@ -137,10 +137,24 @@
   #tombolGrosir[aria-pressed="true"] { background: #ffc53d; border-color: #ffc53d; color: #16261e; }
   nav button[data-hal="data"] { grid-column: 1 / -1; }
   nav button[data-hal="data"]::before { content: "💾"; }
+  #daftar { max-height: 60vh; overflow-y: auto; background: #fff; border: 1.5px solid #9cb8a8; border-radius: 10px; }
+  #daftar li { display: grid; grid-template-columns: minmax(0, 1fr) 96px 88px; gap: 0; align-items: stretch; margin: 0; padding: 0; border-radius: 0; box-shadow: none; border-bottom: 1px solid #cdd8d2; font-size: 15px; }
+  #daftar li:nth-child(odd) { background: #f1f8f4; }
+  #daftar li > * { padding: 8px 6px; min-width: 0; overflow-wrap: anywhere; }
+  #daftar li > * + * { border-left: 1px solid #cdd8d2; }
+  #daftar small { display: block; color: #51665b; font-size: 12px; }
+  #daftar li.judulTabel { position: sticky; top: 0; background: #0f6b47; color: #fff; font-weight: 700; }
+  .selHarga { text-align: right; }
+  .selAksi { display: flex; gap: 4px; align-items: center; justify-content: center; }
+  #daftar li .selAksi button { padding: 6px; min-width: 36px; }
+  #pilihan { display: block; max-height: 320px; overflow-y: auto; background: #fff; border: 1.5px solid #9cb8a8; border-radius: 10px; }
+  #pilihan button { display: flex; width: 100%; min-height: 48px; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-bottom: 1px solid #cdd8d2; border-radius: 0; font-size: 16px; text-align: left; }
+  #pilihan button:nth-child(even) { background: #f1f8f4; }
+  #pilihan small { margin: 0; flex: none; max-width: 45%; text-align: right; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 29</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 30</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -959,12 +973,18 @@ function tampilkan() {
     daftar.textContent = barang.length ? 'Barang tidak ditemukan.' : 'Belum ada barang. Isi form di atas.';
     return;
   }
+  const kepala = buat('li', '', 'judulTabel');
+  kepala.append(buat('span', 'Barang'), buat('span', 'Harga'), buat('span', 'Aksi'));
+  daftar.append(kepala);
   hasil.forEach(b => {
     const li = document.createElement('li');
     const info = document.createElement('span');
-    info.textContent = b.nama + ': Rp' + b.harga.toLocaleString('id-ID') + ' / ' + b.satuan + ' · ' + kategoriBarang(b) + (b.hargaGrosir ? ' · grosir ' + rupiah(b.hargaGrosir) : '');
+    info.append(buat('b', b.nama), buat('small', b.satuan + ' · ' + kategoriBarang(b)));
+    const harga = buat('div', rupiah(b.harga), 'selHarga');
+    if (b.hargaGrosir) harga.append(buat('small', 'Grosir ' + rupiah(b.hargaGrosir)));
     const ubah = document.createElement('button');
-    ubah.textContent = 'Ubah';
+    ubah.textContent = '✏️';
+    ubah.setAttribute('aria-label', 'Ubah ' + b.nama);
     ubah.onclick = () => {
       idUbah = b.id;
       el('nama').value = b.nama;
@@ -976,7 +996,8 @@ function tampilkan() {
       scrollTo(0, 0);
     };
     const hapus = document.createElement('button');
-    hapus.textContent = 'Hapus';
+    hapus.textContent = '🗑️';
+    hapus.setAttribute('aria-label', 'Hapus ' + b.nama);
     hapus.onclick = async () => {
       if (!await jendela('Hapus ' + b.nama + '?', true)) return;
       barang = barang.filter(x => x.id !== b.id);
@@ -984,7 +1005,9 @@ function tampilkan() {
       simpan();
       tampilkan();
     };
-    li.append(info, ubah, hapus);
+    const aksi = buat('div', '', 'selAksi');
+    aksi.append(ubah, hapus);
+    li.append(info, harga, aksi);
     daftar.append(li);
   });
 }

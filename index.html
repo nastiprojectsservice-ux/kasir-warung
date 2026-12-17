@@ -116,10 +116,11 @@
   .tombolDialog { display: flex; gap: 8px; }
   .tombolDialog button { flex: 1; padding: 14px; font-size: 16px; }
   .tombolDialog .utama { background: #0f6b47; color: #fff; }
+  #tombolReset { width: 100%; padding: 14px; border-color: #b3261e; color: #b3261e; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 18)</span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 19)</span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -152,6 +153,8 @@
     <h2>Cadangan data</h2>
     <p><button id="tombolBackup">Simpan cadangan</button></p>
     <p><label>Pulihkan dari file cadangan: <input id="filePulih" type="file"></label></p>
+    <h2>Mulai dari awal</h2>
+    <p><button id="tombolReset">🗑️ Reset semua data</button></p>
   </section>
   <section id="transaksi" hidden>
     <h2>1. Pilih barang</h2>
@@ -881,6 +884,16 @@ function keHome() {
 addEventListener('popstate', keHome);
 el('kembaliMenu').onclick = () => history.back();
 el('backupSekarang').onclick = () => el('tombolBackup').click();
+
+el('tombolReset').onclick = async () => {
+  if (!await jendela('Reset akan mengosongkan barang, stok, riwayat, utang, dan nama warung di HP ini. Sudah simpan cadangan?', true)) return;
+  if (!await jendela('Yakin hapus semua? Tindakan ini tidak bisa dibatalkan.', true)) return;
+  try {
+    ['kasir_barang', 'kasir_riwayat', 'kasir_utang', 'kasir_cadangan', 'kasir_toko'].forEach(k => localStorage.removeItem(k));
+  } catch (e) { return alert('Data gagal dihapus'); }
+  await jendela('Semua data sudah dikosongkan.');
+  location.reload();
+};
 
 el('tombolBackup').onclick = () => {
   let riwayat = [];

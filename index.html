@@ -78,15 +78,22 @@
   .papan strong { display: block; font-size: 30px; color: #ffc53d; }
   .baris { display: grid; grid-template-columns: 62px 1fr 100px; gap: 8px; align-items: center; margin-bottom: 4px; font-size: 13px; }
   .baris i { display: block; height: 14px; border-radius: 7px; background: #ffc53d; }
+  nav button[data-hal="stok"]::before { content: "🏷️"; }
+  nav { gap: 2px; padding: 6px 4px; }
+  nav button { padding: 8px 0; font-size: 12px; min-width: 0; }
+  #daftarStok li { display: block; border-left: 6px solid #0f6b47; }
+  #daftarStok li.menipis { border-left-color: #b3261e; background: #fde4e1; }
+  #daftarStok li button { margin: 8px 8px 0 0; border-color: #0f6b47; color: #0f6b47; }
 </style>
 </head>
 <body>
-<header>🏪 Kasir Warung (versi 13)</header>
+<header>🏪 Kasir Warung (versi 14)</header>
 <nav>
-  <button data-hal="barang" class="aktif">Daftar Barang</button>
+  <button data-hal="barang" class="aktif">Barang</button>
   <button data-hal="transaksi">Transaksi</button>
   <button data-hal="riwayat">Riwayat</button>
   <button data-hal="utang">Utang</button>
+  <button data-hal="stok">Stok</button>
   <button data-hal="rekap">Rekap</button>
 </nav>
 <main>
@@ -170,6 +177,11 @@
     <div id="grafik"></div>
     <h2>🏆 10 barang paling laris</h2>
     <ul id="laris"></ul>
+  </section>
+  <section id="stok" hidden>
+    <div id="ringkasStok" class="papan"></div>
+    <input id="cariStok" type="search" placeholder="🔍 Cari barang" style="margin-top:14px">
+    <ul id="daftarStok"></ul>
   </section>
 </main>
 
@@ -296,9 +308,11 @@ function selesai(utang) {
   const waktu = Date.now();
   try {
     const riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || [];
+    keranjang.forEach(i => { const b = barang.find(x => x.id === i.id); i.dipotong = !!b && b.stok !== undefined; });
     riwayat.push({ waktu, item: keranjang, total, bayar, utang: utang ? total - bayar : 0 });
     localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat));
   } catch (err) { return alert('Transaksi gagal disimpan'); }
+  ubahStok(keranjang, -1);
   if (utang) catatUtang(nama, total - bayar, 'belanja', waktu);
   alert(utang ? 'Utang ' + nama + ' dicatat: ' + rupiah(total - bayar) : 'Transaksi tersimpan. Kembalian: ' + rupiah(bayar - total));
   tampilkanUtang();
@@ -317,6 +331,7 @@ function batalkanTransaksi(t) {
     localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat.filter(x => x.waktu !== t.waktu)));
   } catch (err) { return alert('Gagal membatalkan transaksi'); }
   tulisUtang(bacaUtang().filter(u => u.trx !== t.waktu));
+  ubahStok(t.item, 1);
   tampilkanUtang();
   tampilkanRiwayat();
 }
@@ -536,6 +551,73 @@ el('modeBulan').onclick = () => { modeRekap = 'bulan'; geserRekap = 0; tampilkan
 el('rekapSebelum').onclick = () => { geserRekap--; tampilkanRekap(); };
 el('rekapSesudah').onclick = () => { geserRekap++; tampilkanRekap(); };
 
+const bulat = n => Math.round(n * 1000) / 1000;
+
+// arah -1 saat terjual, +1 saat transaksi dibatalkan
+function ubahStok(item, arah) {
+  item.forEach(i => {
+    const b = barang.find(x => x.id === i.id);
+    if (i.dipotong && b && b.stok !== undefined) b.stok = bulat(b.stok + arah * i.jumlah);
+  });
+  simpan();
+  tampilkanStok();
+}
+
+function mintaAngka(pesan, awal) {
+  const teks = prompt(pesan, awal);
+  if (teks === null) return null;
+  const n = Number(teks.trim().replace(',', '.'));
+  if (teks.trim() === '' || !(n >= 0)) { alert('Isi angka 0 atau lebih'); return null; }
+  return n;
+}
+
+const menipis = b => b.stok !== undefined && b.stok <= b.stokMin;
+
+function tampilkanStok() {
+  const perlu = barang.filter(menipis);
+  el('ringkasStok').replaceChildren(
+    buat('div', '🛍️ Perlu dibelanjakan'),
+    buat('strong', perlu.length + ' barang'),
+    buat('div', perlu.map(b => b.nama).join(', ') || 'Belum ada yang menipis')
+  );
+  const kata = el('cariStok').value.trim().toLowerCase();
+  const urutan = b => menipis(b) ? 0 : b.stok === undefined ? 2 : 1;
+  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata))
+    .sort((a, b) => urutan(a) - urutan(b) || a.nama.localeCompare(b.nama));
+  const daftar = el('daftarStok');
+  daftar.innerHTML = '';
+  if (!hasil.length) daftar.textContent = 'Tidak ada barang.';
+  hasil.forEach(b => {
+    const li = buat('li', '', menipis(b) ? 'menipis' : '');
+    li.append(buat('b', b.nama), buat('div', b.stok === undefined ? 'Stok belum diisi' :
+      'Sisa ' + b.stok + ' ' + b.satuan + ' (batas minimal ' + b.stokMin + ')' + (menipis(b) ? ' ⚠️' : '')));
+    const atur = buat('button', b.stok === undefined ? 'Isi stok' : 'Hitung ulang');
+    atur.onclick = () => {
+      const stok = mintaAngka('Sisa ' + b.nama + ' sekarang (' + b.satuan + ')', b.stok ?? '');
+      if (stok === null) return;
+      const min = mintaAngka('Ingatkan belanja kalau sisa sampai berapa?', b.stokMin ?? 5);
+      if (min === null) return;
+      Object.assign(b, { stok, stokMin: min });
+      simpan();
+      tampilkanStok();
+    };
+    li.append(atur);
+    if (b.stok !== undefined) {
+      const masuk = buat('button', '+ Barang masuk');
+      masuk.onclick = () => {
+        const n = mintaAngka('Berapa ' + b.satuan + ' ' + b.nama + ' yang masuk?', '');
+        if (n === null) return;
+        b.stok = bulat(b.stok + n);
+        simpan();
+        tampilkanStok();
+      };
+      li.append(masuk);
+    }
+    daftar.append(li);
+  });
+}
+el('cariStok').oninput = tampilkanStok;
+
 function tampilkan() {
   tampilkanUtang();
   cekCadangan();
@@ -638,6 +720,7 @@ document.querySelectorAll('nav button').forEach(tombol => {
   tombol.onclick = () => {
     document.querySelectorAll('nav button').forEach(t => t.classList.toggle('aktif', t === tombol));
     document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tombol.dataset.hal);
+    if (tombol.dataset.hal === 'stok') tampilkanStok();
     if (tombol.dataset.hal === 'rekap') tampilkanRekap();
     if (tombol.dataset.hal === 'riwayat') { el('tanggal').value = ''; el('cariRiwayat').value = ''; tampilkanRiwayat(); }
   };

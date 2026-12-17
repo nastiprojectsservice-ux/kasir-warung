@@ -130,10 +130,11 @@
   #laris .rincianLaris span { min-width: 0; }
   .merek { line-height: 1.2; }
   .merek small { display: block; font-size: 13px; font-weight: 400; }
+  .namaPembeli { font-size: 18px; font-weight: 700; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 24</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 26</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -182,6 +183,7 @@
     <h2>Total: <span id="total">Rp0</span></h2>
     <h2>3. Pembayaran</h2>
     <form id="formBayar">
+      <input id="namaUtang" list="pelanggan" autocomplete="off" placeholder="👤 Nama pelanggan (wajib kalau utang)">
       <input id="bayar" type="number" min="0" placeholder="Uang bayar (Rp)" required>
       <div id="cepat">
         <button type="button" data-uang="pas">Uang pas</button>
@@ -193,13 +195,12 @@
       <button>Selesaikan transaksi</button>
       <details>
       <summary>Pelanggan berutang?</summary>
-      <input id="namaUtang" list="pelanggan" placeholder="Nama pelanggan (kalau utang)" style="margin-top:14px">
       <button type="button" id="tombolUtang">Catat sebagai utang</button>
       </details>
     </form>
   </section>
   <section id="riwayat" hidden>
-    <input id="cariRiwayat" type="search" placeholder="🔍 Cari barang, pelanggan, atau total">
+    <input id="cariRiwayat" type="search" placeholder="🔍 Nama, barang, total, atau no. struk">
     <div id="navTanggal">
       <button id="hariSebelum" aria-label="Hari sebelumnya">◀</button>
       <input id="tanggal" type="date">
@@ -416,12 +417,12 @@ function selesai(utang) {
   try {
     const riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || [];
     keranjang.forEach(i => { const b = barang.find(x => x.id === i.id); i.dipotong = !!b && b.stok !== undefined; });
-    riwayat.push({ waktu, item: keranjang, total, bayar, utang: utang ? total - bayar : 0 });
+    riwayat.push({ waktu, nama, item: keranjang, total, bayar, utang: utang ? total - bayar : 0 });
     localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(riwayat));
   } catch (err) { return alert('Transaksi gagal disimpan'); }
   ubahStok(keranjang, -1);
   if (utang) catatUtang(nama, total - bayar, 'belanja', waktu);
-  tampilkanStruk({ waktu, item: keranjang.slice(), total, bayar, utang: utang ? total - bayar : 0 });
+  tampilkanStruk({ waktu, nama, item: keranjang.slice(), total, bayar, utang: utang ? total - bayar : 0 });
   tampilkanUtang();
   keranjang = [];
   el('cariJual').value = '';
@@ -466,7 +467,7 @@ function tampilkanRiwayat() {
   bacaUtang().forEach(u => { if (u.trx) namaDari[u.trx] = u.nama; });
   const angka = /^(rp)?\s*[\d.]+$/.test(kata) ? Number(kata.replace(/\D/g, '')) : 0;
   const cocok = t => angka ? t.total === angka :
-    t.item.map(i => i.nama).concat(namaDari[t.waktu] || '').some(x => x.toLowerCase().includes(kata));
+    t.item.map(i => i.nama).concat(t.nama || namaDari[t.waktu] || '').some(x => x.toLowerCase().includes(kata)) || noStruk(t.waktu).includes(kata);
   const data = riwayat.filter(t => kata ? cocok(t) : kodeTanggal(t.waktu) === tgl);
   el('navTanggal').style.display = kata ? 'none' : '';
   const omzet = data.reduce((j, t) => j + t.total, 0);
@@ -501,7 +502,9 @@ function tampilkanRiwayat() {
     const batal = buat('button', 'Batalkan transaksi', 'hapusTrx');
     batal.onclick = () => batalkanTransaksi(t);
     li.append(kepala, buat('div', rupiah(t.total), 'nilai'));
-    if (namaDari[t.waktu]) li.append(buat('div', '👤 ' + namaDari[t.waktu]));
+    const pemesan = t.nama || namaDari[t.waktu];
+    if (pemesan) li.append(buat('div', '👤 ' + pemesan, 'namaPembeli'));
+    li.append(buat('small', 'No. ' + noStruk(t.waktu)));
     const struk = buat('button', '🧾 Lihat struk', '');
     struk.style.cssText = 'width:100%;margin-top:8px';
     struk.onclick = () => tampilkanStruk(t);
@@ -762,6 +765,11 @@ const tengah = teks => potong(teks).map(x => ' '.repeat(Math.floor((LEBAR - x.le
 const duaSisi = (kiri, kanan) => kiri.length + kanan.length < LEBAR ?
   [kiri + ' '.repeat(LEBAR - kiri.length - kanan.length) + kanan] : [kiri, kanan.padStart(LEBAR)];
 
+function noStruk(waktu) {
+  const d = new Date(waktu);
+  return kodeTanggal(d).replace(/-/g, '') + '-' + d.toTimeString().slice(0, 8).replace(/:/g, '');
+}
+
 function teksStruk(t) {
   const toko = bacaToko();
   const d = new Date(t.waktu);
@@ -771,10 +779,11 @@ function teksStruk(t) {
     ...tengah(toko.nama || 'WARUNG SEMBAKO'),
     ...tengah(toko.info || ''),
     garis,
-    'No     : ' + kodeTanggal(d).replace(/-/g, '') + '-' + d.toTimeString().slice(0, 8).replace(/:/g, ''),
+    'No     : ' + noStruk(t.waktu),
     'Tanggal: ' + d.toLocaleDateString('id-ID') + ' ' + d.toTimeString().slice(0, 5)
   ];
-  if (pembeli) baris.push(...potong('Nama   : ' + pembeli.nama));
+  const namaPembeli = t.nama || (pembeli && pembeli.nama);
+  if (namaPembeli) baris.push(...potong('Nama   : ' + namaPembeli));
   baris.push(garis);
   t.item.forEach(i => {
     baris.push(...potong(i.nama), ...duaSisi('  ' + i.jumlah + ' ' + i.satuan + ' x ' + i.harga.toLocaleString('id-ID'), i.subtotal.toLocaleString('id-ID')));

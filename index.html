@@ -84,24 +84,35 @@
   #daftarStok li { display: block; border-left: 6px solid #0f6b47; }
   #daftarStok li.menipis { border-left-color: #b3261e; background: #fde4e1; }
   #daftarStok li button { margin: 8px 8px 0 0; border-color: #0f6b47; color: #0f6b47; }
+  body { padding-bottom: 20px; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; }
+  #kembaliMenu { background: #ffc53d; border: 0; color: #16261e; }
+  [hidden] { display: none !important; }
+  nav { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0; background: none; box-shadow: none; }
+  nav button { background: #fff; color: #16261e; padding: 20px 8px; border-radius: 18px; box-shadow: 0 3px 10px #0f6b4722; }
+  nav button::before { font-size: 40px; margin-bottom: 6px; }
+  nav button b { display: block; font-size: 16px; }
+  nav button small { display: block; margin-top: 2px; color: #51665b; font-size: 12px; }
+  nav button[data-hal="transaksi"] { background: #ffc53d; }
+  nav button[data-hal="transaksi"] small { color: #16261e; }
 </style>
 </head>
 <body>
-<header>🏪 Kasir Warung (versi 14)</header>
-<nav>
-  <button data-hal="barang" class="aktif">Barang</button>
-  <button data-hal="transaksi">Transaksi</button>
-  <button data-hal="riwayat">Riwayat</button>
-  <button data-hal="utang">Utang</button>
-  <button data-hal="stok">Stok</button>
-  <button data-hal="rekap">Rekap</button>
-</nav>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><span>🏪 Kasir Warung (versi 15)</span></header>
 <main>
+<nav>
+  <button data-hal="barang"><b>Daftar Barang</b><small>Tambah dan ubah harga</small></button>
+  <button data-hal="transaksi"><b>Transaksi</b><small>Layani pembeli</small></button>
+  <button data-hal="riwayat"><b>Riwayat</b><small>Cek penjualan</small></button>
+  <button data-hal="utang"><b>Utang</b><small>Catat kasbon</small></button>
+  <button data-hal="stok"><b>Stok</b><small>Sisa dan belanjaan</small></button>
+  <button data-hal="rekap"><b>Rekap</b><small>Laris dan omzet</small></button>
+</nav>
   <div id="pengingat" hidden>
     <p id="pesanPengingat"></p>
     <button id="backupSekarang">Simpan cadangan sekarang</button>
   </div>
-  <section id="barang">
+  <section id="barang" hidden>
     <form id="formBarang">
       <input id="nama" placeholder="Nama barang" required>
       <input id="harga" type="number" min="1" placeholder="Harga jual (Rp)" required>
@@ -683,6 +694,15 @@ el('formBarang').onsubmit = e => {
 };
 
 el('cari').oninput = tampilkan;
+
+function keHome() {
+  document.querySelectorAll('section').forEach(s => s.hidden = true);
+  document.querySelector('nav').hidden = false;
+  el('kembaliMenu').hidden = true;
+  scrollTo(0, 0);
+}
+addEventListener('popstate', keHome);
+el('kembaliMenu').onclick = () => history.back();
 el('backupSekarang').onclick = () => el('tombolBackup').click();
 
 el('tombolBackup').onclick = () => {
@@ -721,6 +741,10 @@ document.querySelectorAll('nav button').forEach(tombol => {
     document.querySelectorAll('nav button').forEach(t => t.classList.toggle('aktif', t === tombol));
     document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tombol.dataset.hal);
     if (tombol.dataset.hal === 'stok') tampilkanStok();
+    document.querySelector('nav').hidden = true;
+    el('kembaliMenu').hidden = false;
+    history.pushState({ hal: tombol.dataset.hal }, '');
+    scrollTo(0, 0);
     if (tombol.dataset.hal === 'rekap') tampilkanRekap();
     if (tombol.dataset.hal === 'riwayat') { el('tanggal').value = ''; el('cariRiwayat').value = ''; tampilkanRiwayat(); }
   };

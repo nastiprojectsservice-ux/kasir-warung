@@ -1,5 +1,5 @@
-const CACHE = 'kasir-v1';
-const FILE = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'kasir-v2';
+const FILE = ['./', 'index.html', 'manifest.json', 'logo-192.png', 'logo-512.png', 'logo-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE)));

@@ -151,10 +151,19 @@
   #pilihan button { display: flex; width: 100%; min-height: 48px; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-bottom: 1px solid #cdd8d2; border-radius: 0; font-size: 16px; text-align: left; }
   #pilihan button:nth-child(even) { background: #f1f8f4; }
   #pilihan small { margin: 0; flex: none; max-width: 45%; text-align: right; }
+  #transaksi { padding-bottom: 80px; }
+  #judulKeranjang, #judulBayar { scroll-margin-top: 84px; }
+  #keranjang { max-height: 50vh; overflow-y: auto; }
+  #barKeranjang { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; gap: 8px; padding: 10px 12px; background: #0f6b47; box-shadow: 0 -3px 12px #0004; }
+  #barKeranjang button { border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 700; }
+  #keKeranjang { flex: 1; background: #fff; color: #16261e; text-align: left; }
+  #keBayar { background: #ffc53d; color: #16261e; }
+  #pilihan button.adaDiKeranjang { background: #d9f2e3; border-left: 6px solid #0f6b47; }
+  #pilihan button.adaDiKeranjang small { font-weight: 700; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 32</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 33</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -196,10 +205,11 @@
     <input id="cariJual" type="search" placeholder="Cari nama barang">
     <div id="chipJual" class="chip"></div>
     <div id="pilihan"></div>
-    <h2>2. Keranjang</h2>
+    <h2 id="judulKeranjang">2. Keranjang</h2>
+    <input id="cariKeranjang" type="search" placeholder="🔍 Cari di keranjang" hidden>
     <ul id="keranjang"></ul>
     <h2>Total: <span id="total">Rp0</span></h2>
-    <h2>3. Pembayaran</h2>
+    <h2 id="judulBayar">3. Pembayaran</h2>
     <form id="formBayar">
       <input id="namaUtang" list="pelanggan" autocomplete="off" placeholder="👤 Nama pelanggan (wajib kalau utang)">
       <input id="bayar" type="number" min="0" placeholder="Uang bayar (Rp)" required>
@@ -216,6 +226,10 @@
       <button type="button" id="tombolUtang">Catat sebagai utang</button>
       </details>
     </form>
+  <div id="barKeranjang" hidden>
+      <button id="keKeranjang" type="button"><span id="infoBar"></span></button>
+      <button id="keBayar" type="button">Bayar ›</button>
+    </div>
   </section>
   <section id="riwayat" hidden>
     <input id="cariRiwayat" type="search" placeholder="🔍 Nama, barang, total, atau no. struk">
@@ -362,6 +376,7 @@ function aturGrosir(aktif) {
 }
 
 function isiPilihan() {
+  const posisi = el('pilihan').scrollTop;
   const kata = el('cariJual').value.trim().toLowerCase();
   const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipJual', kata));
   gambarChip('chipJual', isiPilihan);
@@ -371,14 +386,21 @@ function isiPilihan() {
   hasil.forEach(b => {
     const t = document.createElement('button');
     const harga = document.createElement('small');
-    harga.textContent = rupiah(hargaDasar(b)) + ' / ' + b.satuan + (pakaiGrosir(b) ? ' (grosir)' : '');
+    const ada = keranjang.find(i => i.id === b.id);
+    harga.textContent = rupiah(hargaDasar(b)) + ' / ' + b.satuan + (pakaiGrosir(b) ? ' (grosir)' : '') +
+      (ada ? ' · ✓ ' + ada.jumlah + ' di keranjang' : '');
+    if (ada) t.className = 'adaDiKeranjang';
     t.append(b.nama, harga);
     t.onclick = () => masukkan(b);
     kotak.append(t);
   });
+  el('pilihan').scrollTop = posisi;
 }
 
 el('cariJual').oninput = isiPilihan;
+el('cariKeranjang').oninput = tampilkanKeranjang;
+el('keKeranjang').onclick = () => el('judulKeranjang').scrollIntoView({ behavior: 'smooth', block: 'start' });
+el('keBayar').onclick = () => el('judulBayar').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 function aturJumlah(i, jumlah) {
   jumlah = Math.round(jumlah * 1000) / 1000;
@@ -398,7 +420,12 @@ function masukkan(b) {
 
 function tampilkanKeranjang() {
   el('keranjang').innerHTML = '';
-  keranjang.forEach((i, n) => {
+  el('cariKeranjang').hidden = keranjang.length < 4;
+  if (keranjang.length < 4) el('cariKeranjang').value = '';
+  const kataK = el('cariKeranjang').value.trim().toLowerCase();
+  const tampil = keranjang.map((i, n) => ({ i, n })).reverse().filter(x => !kataK || x.i.nama.toLowerCase().includes(kataK));
+  if (kataK && !tampil.length) el('keranjang').append(buat('li', 'Tidak ada di keranjang.'));
+  tampil.forEach(({ i, n }) => {
     const li = document.createElement('li');
     const info = document.createElement('span');
     const judul = document.createElement('b');
@@ -433,6 +460,9 @@ function tampilkanKeranjang() {
     el('keranjang').append(li);
   });
   el('total').textContent = rupiah(totalBelanja());
+  el('barKeranjang').hidden = !keranjang.length;
+  el('infoBar').textContent = '🛒 ' + keranjang.length + ' item · ' + rupiah(totalBelanja());
+  isiPilihan();
   hitungKembali();
 }
 

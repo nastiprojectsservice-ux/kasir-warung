@@ -154,7 +154,7 @@
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 31</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 32</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -271,6 +271,13 @@
   <div class="kotak">
     <pre id="isiStruk"></pre>
     <div class="aksi">
+      <select id="tokoKertas" aria-label="Ukuran kertas">
+        <option value="58">Kertas roll 58 mm</option>
+        <option value="80">Kertas roll 80 mm</option>
+        <option value="A6">Kertas A6</option>
+        <option value="A5">Kertas A5</option>
+        <option value="A4">Kertas A4</option>
+      </select>
       <button id="bagikanStruk">📤 Bagikan</button>
       <button id="cetakStruk">🖨️ Cetak</button>
       <button id="tutupStruk">Tutup</button>
@@ -808,7 +815,27 @@ const bukaMenu = hal => document.querySelector('nav button[data-hal="' + hal + '
 el('kartuOmzet').onclick = () => bukaMenu('riwayat');
 el('kartuBelanja').onclick = () => bukaMenu('stok');
 
-const LEBAR = 32; // jumlah huruf per baris struk (kertas 58 mm)
+// lebar = huruf per baris, mm = lebar tulisan, halaman = ukuran @page, tepi = margin (mm)
+const KERTAS = {
+  '58': { lebar: 32, mm: 52, halaman: '58mm auto', tepi: 2 },
+  '80': { lebar: 42, mm: 72, halaman: '80mm auto', tepi: 2 },
+  'A6': { lebar: 40, mm: 85, halaman: 'A6', tepi: 8 },
+  'A5': { lebar: 48, mm: 125, halaman: 'A5', tepi: 8 },
+  'A4': { lebar: 48, mm: 120, halaman: 'A4', tepi: 10 }
+};
+let LEBAR = 32;
+const fontMm = k => Math.round(k.mm * 3.7795 / (k.lebar * 0.6) * 10) / 10;
+
+function kertasDipilih() {
+  return KERTAS[bacaToko().kertas] || KERTAS['58'];
+}
+
+function terapkanKertas() {
+  const k = kertasDipilih();
+  LEBAR = k.lebar;
+  el('isiStruk').style.fontSize = Math.min(13, Math.floor(300 / (k.lebar * 0.6))) + 'px';
+  if (strukAktif) el('isiStruk').textContent = teksStruk(strukAktif);
+}
 const KUNCI_TOKO = 'kasir_toko';
 let strukAktif = null;
 
@@ -856,20 +883,25 @@ function tampilkanStruk(t) {
   const toko = bacaToko();
   el('tokoNama').value = toko.nama || '';
   el('tokoInfo').value = toko.info || '';
-  el('isiStruk').textContent = teksStruk(t);
+  el('tokoKertas').value = KERTAS[toko.kertas] ? toko.kertas : '58';
+  terapkanKertas();
   el('struk').hidden = false;
   el('struk').scrollTop = 0;
 }
 
-['tokoNama', 'tokoInfo'].forEach(id => el(id).oninput = () => {
-  try { localStorage.setItem(KUNCI_TOKO, JSON.stringify({ nama: el('tokoNama').value.trim(), info: el('tokoInfo').value.trim() })); } catch (e) {}
-  el('isiStruk').textContent = teksStruk(strukAktif);
-});
+function simpanToko() {
+  try {
+    localStorage.setItem(KUNCI_TOKO, JSON.stringify({ nama: el('tokoNama').value.trim(), info: el('tokoInfo').value.trim(), kertas: el('tokoKertas').value }));
+  } catch (e) {}
+  terapkanKertas();
+}
+['tokoNama', 'tokoInfo'].forEach(id => el(id).oninput = simpanToko);
+el('tokoKertas').onchange = simpanToko;
 
 function gambarStruk(teks) {
   const baris = teks.split('\n');
   const c = document.createElement('canvas');
-  c.width = 680;
+  c.width = Math.ceil(LEBAR * 19.3) + 80;
   c.height = baris.length * 32 + 60;
   const g = c.getContext('2d');
   g.fillStyle = '#fff';
@@ -896,7 +928,14 @@ el('bagikanStruk').onclick = async () => {
     }
   } catch (e) { if (e.name !== 'AbortError') alert('Struk gagal dibagikan'); }
 };
-el('cetakStruk').onclick = () => print();
+el('cetakStruk').onclick = () => {
+  const k = kertasDipilih();
+  let gaya = document.getElementById('gayaCetak');
+  if (!gaya) { gaya = document.createElement('style'); gaya.id = 'gayaCetak'; document.head.append(gaya); }
+  gaya.textContent = '@page { size: ' + k.halaman + '; margin: ' + k.tepi + 'mm; } @media print { #isiStruk { font-size: ' + fontMm(k) +
+    'px !important; width: auto !important; max-width: none !important; margin: 0 !important; white-space: pre !important; } }';
+  print();
+};
 el('tutupStruk').onclick = () => el('struk').hidden = true;
 
 const KUNCI_KATEGORI = 'kasir_kategori';

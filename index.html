@@ -167,10 +167,11 @@
   #transaksi .kepalaLembar h2 { margin: 6px 0; }
   #tutupBayar { padding: 8px 14px; font-size: 18px; }
   #totalBayar { background: #0f6b47; color: #ffc53d; border-radius: 14px; padding: 12px; margin-bottom: 12px; text-align: center; font-size: 30px; font-weight: 800; }
+  #kosongkanKeranjang { width: 100%; margin-bottom: 10px; padding: 12px; border-color: #b3261e; color: #b3261e; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 35</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 36</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -214,6 +215,7 @@
     <div id="pilihan"></div>
     <h2 id="judulKeranjang">2. Keranjang</h2>
     <input id="cariKeranjang" type="search" placeholder="🔍 Cari di keranjang" hidden>
+    <button id="kosongkanKeranjang" type="button" hidden>🗑️ Kosongkan keranjang</button>
     <ul id="keranjang"></ul>
     <h2>Total: <span id="total">Rp0</span></h2>
     <div id="jendelaBayar" hidden>
@@ -421,6 +423,15 @@ el('keBayar').onclick = () => {
   el('jendelaBayar').firstElementChild.scrollTop = 0;
   el('bayar').focus();
 };
+el('kosongkanKeranjang').onclick = async () => {
+  if (!await jendela('Kosongkan keranjang? ' + keranjang.length + ' barang akan dihapus dan transaksi ini dibatalkan.', true)) return;
+  keranjang = [];
+  el('jendelaBayar').hidden = true;
+  el('formBayar').reset();
+  el('cariJual').value = '';
+  el('cariKeranjang').value = '';
+  aturGrosir(false);
+};
 el('tutupBayar').onclick = () => el('jendelaBayar').hidden = true;
 el('jendelaBayar').onclick = e => { if (e.target === el('jendelaBayar')) el('jendelaBayar').hidden = true; };
 
@@ -500,6 +511,7 @@ function tampilkanKeranjang() {
   el('total').textContent = rupiah(totalBelanja());
   el('totalBayar').textContent = 'Total ' + rupiah(totalBelanja());
   el('barKeranjang').hidden = !keranjang.length;
+  el('kosongkanKeranjang').hidden = !keranjang.length;
   el('infoBar').textContent = '🛒 ' + keranjang.length + ' item · ' + rupiah(totalBelanja());
   isiPilihan();
   hitungKembali();

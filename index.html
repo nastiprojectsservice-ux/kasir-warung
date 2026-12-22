@@ -168,10 +168,19 @@
   #tutupBayar { padding: 8px 14px; font-size: 18px; }
   #totalBayar { background: #0f6b47; color: #ffc53d; border-radius: 14px; padding: 12px; margin-bottom: 12px; text-align: center; font-size: 30px; font-weight: 800; }
   #kosongkanKeranjang { width: 100%; margin-bottom: 10px; padding: 12px; border-color: #b3261e; color: #b3261e; }
+  #jendelaTunda { position: fixed; inset: 0; z-index: 10; background: #0008; display: flex; align-items: flex-end; justify-content: center; }
+  #tutupTunda { padding: 8px 14px; font-size: 18px; }
+  #barTunda { display: flex; gap: 8px; margin-bottom: 8px; }
+  #barTunda button { flex: 1; padding: 12px; }
+  #tundaTransaksi { background: #ffe8ad; border-color: #e0a800; color: #16261e; }
+  #daftarTunda li { display: block; }
+  #daftarTunda .aksiTunda { display: flex; gap: 8px; margin-top: 10px; }
+  #daftarTunda .aksiTunda button { flex: 1; padding: 12px; }
+  #daftarTunda .aksiTunda button:first-child { background: #0f6b47; color: #fff; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 36</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 37</small></span></header>
 <main>
 <div id="infoHome">
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
@@ -209,6 +218,10 @@
       </section>
   <section id="transaksi" hidden>
     <button id="tombolGrosir" type="button" aria-pressed="false">🏪 Pembelian Grosir: MATI</button>
+    <div id="barTunda">
+      <button id="tundaTransaksi" type="button" hidden>⏸️ Tunda transaksi ini</button>
+      <button id="lihatTunda" type="button" hidden></button>
+    </div>
     <h2>1. Pilih barang</h2>
     <input id="cariJual" type="search" placeholder="Cari nama barang">
     <div id="chipJual" class="chip"></div>
@@ -243,7 +256,16 @@
     </form>
      </div>
     </div>
-  <div id="barKeranjang" hidden>
+  <div id="jendelaTunda" hidden>
+      <div class="lembar">
+        <div class="kepalaLembar">
+          <h2>⏸️ Transaksi ditunda</h2>
+          <button id="tutupTunda" type="button" aria-label="Tutup">✕</button>
+        </div>
+        <ul id="daftarTunda"></ul>
+      </div>
+    </div>
+    <div id="barKeranjang" hidden>
       <button id="keKeranjang" type="button"><span id="infoBar"></span></button>
       <button id="keBayar" type="button">Bayar ›</button>
     </div>
@@ -456,6 +478,93 @@ function masukkan(b) {
   tampilkanKeranjang();
 }
 
+const KUNCI_TUNDA = 'kasir_tunda';
+
+function bacaTunda() {
+  try { return JSON.parse(localStorage.getItem(KUNCI_TUNDA)) || []; } catch (e) { return []; }
+}
+function tulisTunda(data) {
+  try { localStorage.setItem(KUNCI_TUNDA, JSON.stringify(data)); return true; }
+  catch (e) { alert('Transaksi gagal disimpan. Coba lagi.'); return false; }
+}
+
+function resetTransaksi() {
+  keranjang = [];
+  el('jendelaBayar').hidden = true;
+  el('formBayar').reset();
+  el('cariJual').value = '';
+  el('cariKeranjang').value = '';
+  aturGrosir(false);
+}
+
+function perbaruiTunda() {
+  const n = bacaTunda().length;
+  el('lihatTunda').hidden = !n;
+  el('lihatTunda').textContent = '📋 Ditunda (' + n + ')';
+  el('tundaTransaksi').hidden = !keranjang.length;
+  document.querySelector('nav button[data-hal="transaksi"] small').textContent = n ? n + ' transaksi ditunda' : 'Layani pembeli';
+}
+
+const jamSingkat = w => new Date(w).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+function tampilkanTunda() {
+  const data = bacaTunda();
+  const daftar = el('daftarTunda');
+  daftar.innerHTML = '';
+  if (!data.length) { el('jendelaTunda').hidden = true; return; }
+  data.forEach(t => {
+    const li = document.createElement('li');
+    const total = t.item.reduce((j, i) => j + i.subtotal, 0);
+    li.append(buat('b', '👤 ' + t.label), buat('div', '🕒 ' + jamSingkat(t.waktu) + ' · ' + t.item.length + ' barang · ' + rupiah(total) + (t.grosir ? ' · grosir' : '')));
+    const aksi = buat('div', '', 'aksiTunda');
+    const lanjut = buat('button', 'Lanjutkan');
+    lanjut.onclick = () => lanjutkanTunda(t.id);
+    const hapus = buat('button', 'Hapus');
+    hapus.onclick = async () => {
+      if (!await jendela('Hapus transaksi tunda atas nama ' + t.label + '? Barangnya tidak jadi dijual.', true)) return;
+      tulisTunda(bacaTunda().filter(x => x.id !== t.id));
+      tampilkanTunda();
+      perbaruiTunda();
+    };
+    aksi.append(lanjut, hapus);
+    li.append(aksi);
+    daftar.append(li);
+  });
+}
+
+async function lanjutkanTunda(id) {
+  const data = bacaTunda();
+  const t = data.find(x => x.id === id);
+  if (!t) return;
+  const sisa = data.filter(x => x.id !== id);
+  if (keranjang.length) {
+    if (!await jendela('Keranjang yang sedang dibuka akan ikut ditunda. Lanjutkan?', true)) return;
+    sisa.push({ id: Date.now(), waktu: Date.now(), label: el('namaUtang').value.trim() || 'Tanpa nama', item: keranjang, grosir: modeGrosir });
+  }
+  if (!tulisTunda(sisa)) return;
+  resetTransaksi();
+  modeGrosir = !!t.grosir;
+  el('tombolGrosir').textContent = '🏪 Pembelian Grosir: ' + (modeGrosir ? 'AKTIF' : 'MATI');
+  el('tombolGrosir').setAttribute('aria-pressed', modeGrosir);
+  keranjang = t.item;
+  if (t.label !== 'Tanpa nama') el('namaUtang').value = t.label;
+  el('jendelaTunda').hidden = true;
+  tampilkanKeranjang();
+}
+
+el('tundaTransaksi').onclick = async () => {
+  if (!keranjang.length) return;
+  const label = await jendela('Nama atau catatan untuk transaksi yang ditunda (boleh kosong)', true, el('namaUtang').value, true);
+  if (label === null) return;
+  const data = bacaTunda();
+  data.push({ id: Date.now(), waktu: Date.now(), label: label.trim() || 'Tanpa nama', item: keranjang, grosir: modeGrosir });
+  if (!tulisTunda(data)) return;
+  resetTransaksi();
+};
+el('lihatTunda').onclick = () => { tampilkanTunda(); el('jendelaTunda').hidden = false; };
+el('tutupTunda').onclick = () => el('jendelaTunda').hidden = true;
+el('jendelaTunda').onclick = e => { if (e.target === el('jendelaTunda')) el('jendelaTunda').hidden = true; };
+
 function tampilkanKeranjang() {
   el('keranjang').innerHTML = '';
   el('cariKeranjang').hidden = keranjang.length < 4;
@@ -512,6 +621,7 @@ function tampilkanKeranjang() {
   el('totalBayar').textContent = 'Total ' + rupiah(totalBelanja());
   el('barKeranjang').hidden = !keranjang.length;
   el('kosongkanKeranjang').hidden = !keranjang.length;
+  perbaruiTunda();
   el('infoBar').textContent = '🛒 ' + keranjang.length + ' item · ' + rupiah(totalBelanja());
   isiPilihan();
   hitungKembali();
@@ -890,6 +1000,7 @@ function tampilkanHome() {
   try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
   const hariIni = kodeTanggal(Date.now());
   el('homeOmzet').textContent = rupiah(riwayat.filter(t => kodeTanggal(t.waktu) === hariIni).reduce((j, t) => j + t.total, 0));
+  perbaruiTunda();
   el('homeBelanja').textContent = barang.filter(menipis).length + ' barang';
 }
 
@@ -1163,6 +1274,7 @@ el('formBarang').onsubmit = e => {
 el('cari').oninput = tampilkan;
 
 function keHome() {
+  el('jendelaTunda').hidden = true;
   el('jendelaBayar').hidden = true;
   el('struk').hidden = true;
   document.querySelectorAll('section').forEach(s => s.hidden = true);
@@ -1180,7 +1292,7 @@ el('tombolReset').onclick = async () => {
   if (!await jendela('Reset akan mengosongkan barang, stok, riwayat, utang, dan nama warung di HP ini. Sudah simpan cadangan?', true)) return;
   if (!await jendela('Yakin hapus semua? Tindakan ini tidak bisa dibatalkan.', true)) return;
   try {
-    ['kasir_barang', 'kasir_riwayat', 'kasir_utang', 'kasir_cadangan', 'kasir_toko', 'kasir_kategori'].forEach(k => localStorage.removeItem(k));
+    ['kasir_barang', 'kasir_riwayat', 'kasir_utang', 'kasir_cadangan', 'kasir_toko', 'kasir_kategori', 'kasir_tunda'].forEach(k => localStorage.removeItem(k));
   } catch (e) { return alert('Data gagal dihapus'); }
   await jendela('Semua data sudah dikosongkan.');
   location.reload();

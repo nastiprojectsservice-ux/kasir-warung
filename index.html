@@ -135,7 +135,7 @@
   #keranjang li .ubahHarga.khusus { background: #ffe8ad; }
   #tombolGrosir { width: 100%; padding: 14px; }
   #tombolGrosir[aria-pressed="true"] { background: #ffc53d; border-color: #ffc53d; color: #16261e; }
-  nav button[data-hal="data"] { grid-column: 1 / -1; }
+  nav button[data-hal="hutang"]::before { content: "🏢"; }
   nav button[data-hal="data"]::before { content: "💾"; }
   #daftar { max-height: 60vh; overflow-y: auto; background: #fff; border: 1.5px solid #9cb8a8; border-radius: 10px; }
   #daftar li { display: grid; grid-template-columns: minmax(0, 1fr) 96px 88px; gap: 0; align-items: stretch; margin: 0; padding: 0; border-radius: 0; box-shadow: none; border-bottom: 1px solid #cdd8d2; font-size: 15px; }
@@ -177,12 +177,26 @@
   #daftarTunda .aksiTunda { display: flex; gap: 8px; margin-top: 10px; }
   #daftarTunda .aksiTunda button { flex: 1; padding: 12px; }
   #daftarTunda .aksiTunda button:first-child { background: #0f6b47; color: #fff; }
+  #infoHome #peringatanHutang { grid-column: 1 / -1; background: #b3261e; font-size: 15px; font-weight: 700; padding: 14px; }
+  .labelForm { display: block; font-size: 14px; color: #51665b; margin-bottom: 4px; }
+  #daftarHutang li { display: block; border-left: 8px solid #0f6b47; }
+  #daftarHutang li.terlambat { border-left-color: #b3261e; background: #fde4e1; }
+  #daftarHutang li.segera { border-left-color: #e0a800; background: #fff3cd; }
+  #daftarHutang li.lunas { border-left-color: #8aa396; }
+  #daftarHutang li > div, #daftarHutang li > small { margin-top: 2px; }
+  #daftarHutang .nilaiHutang { font-size: 24px; font-weight: 800; }
+  #daftarHutang .statusHutang { font-weight: 700; }
+  #daftarHutang small { display: block; color: #51665b; }
+  #daftarHutang .aksiHutang { display: flex; gap: 6px; margin-top: 10px; }
+  #daftarHutang .aksiHutang button { flex: 1; padding: 10px 4px; font-size: 14px; }
+  #daftarHutang .aksiHutang button:first-child { background: #0f6b47; color: #fff; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 37</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 38</small></span></header>
 <main>
 <div id="infoHome">
+    <button id="peringatanHutang" hidden></button>
     <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
     <button id="kartuBelanja">🛍️ Perlu dibelanjakan<strong id="homeBelanja"></strong></button>
   </div>
@@ -190,7 +204,8 @@
   <button data-hal="barang"><b>Daftar Barang</b><small>Tambah dan ubah harga</small></button>
   <button data-hal="transaksi"><b>Transaksi</b><small>Layani pembeli</small></button>
   <button data-hal="riwayat"><b>Riwayat</b><small>Cek penjualan</small></button>
-  <button data-hal="utang"><b>Utang</b><small>Catat kasbon</small></button>
+  <button data-hal="utang"><b>Utang Pelanggan</b><small>Catat kasbon</small></button>
+  <button data-hal="hutang"><b>Hutang Distributor</b><small>Faktur dan jatuh tempo</small></button>
   <button data-hal="stok"><b>Stok</b><small>Sisa dan belanjaan</small></button>
   <button data-hal="rekap"><b>Rekap</b><small>Laris dan omzet</small></button>
   <button data-hal="data"><b>Cadangan Data</b><small>Simpan, pulihkan, reset</small></button>
@@ -305,6 +320,25 @@
     <div id="grafik"></div>
     <h2>🏆 10 barang paling laris</h2>
     <ul id="laris"></ul>
+  </section>
+  <section id="hutang" hidden>
+    <form id="formHutang">
+      <input id="hutangNama" list="distributor" autocomplete="off" placeholder="Nama perusahaan / distributor" required>
+      <input id="hutangNomor" placeholder="Nomor faktur (boleh kosong)">
+      <input id="hutangJumlah" type="number" min="1" placeholder="Jumlah hutang (Rp)" required>
+      <label class="labelForm">Jatuh tempo</label>
+      <input id="hutangTempo" type="date" required>
+      <input id="hutangKet" placeholder="Keterangan, misalnya barang yang diambil (boleh kosong)">
+      <button id="tombolHutang">Simpan hutang</button>
+    </form>
+    <datalist id="distributor"></datalist>
+    <div id="ringkasHutang" class="papan"></div>
+    <div class="pilihRekap" style="margin-top:14px">
+      <button id="modeBelum">Belum lunas</button>
+      <button id="modeLunas">Sudah lunas</button>
+    </div>
+    <input id="cariHutang" type="search" placeholder="🔍 Cari perusahaan atau no. faktur">
+    <ul id="daftarHutang"></ul>
   </section>
   <section id="stok" hidden>
     <div id="ringkasStok" class="papan"></div>
@@ -785,7 +819,7 @@ function cekCadangan() {
   let terakhir = 0, adaData = barang.length > 0;
   try {
     terakhir = Number(localStorage.getItem(KUNCI_CADANGAN)) || 0;
-    adaData = adaData || (JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []).length > 0;
+    adaData = adaData || (JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []).length > 0 || bacaHutang().length > 0;
   } catch (e) {}
   const hari = Math.floor((Date.now() - terakhir) / 86400000);
   el('pengingat').hidden = !adaData || (terakhir > 0 && hari < 3);
@@ -1001,6 +1035,7 @@ function tampilkanHome() {
   const hariIni = kodeTanggal(Date.now());
   el('homeOmzet').textContent = rupiah(riwayat.filter(t => kodeTanggal(t.waktu) === hariIni).reduce((j, t) => j + t.total, 0));
   perbaruiTunda();
+  perbaruiPeringatanHutang();
   el('homeBelanja').textContent = barang.filter(menipis).length + ' barang';
 }
 
@@ -1190,6 +1225,141 @@ el('hapusKategori').onclick = async () => {
   tampilkan();
 };
 
+const KUNCI_HUTANG = 'kasir_hutang';
+let idHutang = null;
+let modeHutang = 'belum';
+
+function bacaHutang() {
+  try { return JSON.parse(localStorage.getItem(KUNCI_HUTANG)) || []; } catch (e) { return []; }
+}
+function tulisHutang(data) {
+  try { localStorage.setItem(KUNCI_HUTANG, JSON.stringify(data)); return true; }
+  catch (e) { alert('Hutang gagal disimpan'); return false; }
+}
+const sudahBayar = h => (h.bayar || []).reduce((j, x) => j + x.jumlah, 0);
+const sisaHutang = h => h.jumlah - sudahBayar(h);
+const hariKeTempo = tgl => Math.round((new Date(tgl + 'T12:00') - new Date(kodeTanggal(Date.now()) + 'T12:00')) / 86400000);
+const tglPanjang = tgl => new Date(tgl + 'T12:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+function statusHutang(h) {
+  if (sisaHutang(h) <= 0) return { teks: '✅ Lunas', kelas: 'lunas' };
+  const hari = hariKeTempo(h.jatuhTempo);
+  if (hari < 0) return { teks: '🔴 Terlambat ' + (-hari) + ' hari', kelas: 'terlambat' };
+  if (hari === 0) return { teks: '🔴 Jatuh tempo HARI INI', kelas: 'terlambat' };
+  if (hari <= 3) return { teks: '🟡 ' + hari + ' hari lagi', kelas: 'segera' };
+  return { teks: '🟢 ' + hari + ' hari lagi', kelas: 'aman' };
+}
+
+function perbaruiPeringatanHutang() {
+  const mendesak = bacaHutang().filter(h => sisaHutang(h) > 0 && hariKeTempo(h.jatuhTempo) <= 3);
+  el('peringatanHutang').hidden = !mendesak.length;
+  const telat = mendesak.filter(h => hariKeTempo(h.jatuhTempo) < 0).length;
+  el('peringatanHutang').textContent = '⚠️ Hutang distributor: ' + mendesak.length + ' faktur jatuh tempo dalam 3 hari' +
+    (telat ? ' (' + telat + ' terlambat)' : '') + ' · ' + rupiah(mendesak.reduce((j, h) => j + sisaHutang(h), 0));
+}
+el('peringatanHutang').onclick = () => bukaMenu('hutang');
+
+function tampilkanHutang() {
+  const semua = bacaHutang();
+  el('distributor').replaceChildren(...[...new Set(semua.map(h => h.perusahaan))].map(n => new Option(n)));
+  const belum = semua.filter(h => sisaHutang(h) > 0);
+  const telat = belum.filter(h => hariKeTempo(h.jatuhTempo) < 0).length;
+  el('ringkasHutang').replaceChildren(
+    buat('div', 'Total hutang belum lunas'),
+    buat('strong', rupiah(belum.reduce((j, h) => j + sisaHutang(h), 0))),
+    buat('div', belum.length + ' faktur' + (telat ? ' · ' + telat + ' terlambat' : ''))
+  );
+  el('modeBelum').className = modeHutang === 'belum' ? 'aktif' : '';
+  el('modeLunas').className = modeHutang === 'lunas' ? 'aktif' : '';
+  const kata = el('cariHutang').value.trim().toLowerCase();
+  const tampil = semua
+    .filter(h => (modeHutang === 'belum') === (sisaHutang(h) > 0))
+    .filter(h => !kata || (h.perusahaan + ' ' + (h.nomor || '')).toLowerCase().includes(kata))
+    .sort((a, b) => modeHutang === 'belum' ? a.jatuhTempo.localeCompare(b.jatuhTempo) : b.jatuhTempo.localeCompare(a.jatuhTempo));
+  const daftar = el('daftarHutang');
+  daftar.innerHTML = '';
+  if (!tampil.length) daftar.textContent = modeHutang === 'belum' ? 'Tidak ada hutang. 🎉' : 'Belum ada faktur yang lunas.';
+  tampil.forEach(h => {
+    const st = statusHutang(h);
+    const sisa = sisaHutang(h);
+    const li = buat('li', '', st.kelas);
+    li.append(
+      buat('b', '🏢 ' + h.perusahaan),
+      buat('small', h.nomor ? 'No. faktur: ' + h.nomor : 'Tanpa nomor faktur'),
+      buat('div', rupiah(sisa > 0 ? sisa : h.jumlah), 'nilaiHutang')
+    );
+    if (sudahBayar(h) > 0) li.append(buat('small', 'Total ' + rupiah(h.jumlah) + ', sudah dibayar ' + rupiah(sudahBayar(h))));
+    li.append(buat('div', '📅 Jatuh tempo: ' + tglPanjang(h.jatuhTempo)), buat('div', st.teks, 'statusHutang'));
+    if (h.ket) li.append(buat('div', '📝 ' + h.ket));
+    (h.bayar || []).slice(-3).forEach(x => li.append(buat('small', 'Dibayar ' + new Date(x.waktu).toLocaleDateString('id-ID') + ': ' + rupiah(x.jumlah))));
+
+    const aksi = buat('div', '', 'aksiHutang');
+    if (sisa > 0) {
+      const bayar = buat('button', 'Bayar / cicil');
+      bayar.onclick = async () => {
+        const teks = await jendela('Jumlah yang dibayar ke ' + h.perusahaan + ' (sisa ' + rupiah(sisa) + ')', true, sisa);
+        if (teks === null) return;
+        const rapi = String(teks).trim();
+        const n = Number(rapi.replace(/\./g, ''));
+        if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(rapi) || !(n > 0 && n <= sisa)) return alert('Isi angka 1 sampai ' + sisa);
+        const data = bacaHutang();
+        const t = data.find(x => x.id === h.id);
+        t.bayar = t.bayar || [];
+        t.bayar.push({ waktu: Date.now(), jumlah: n });
+        if (tulisHutang(data)) tampilkanHutang();
+      };
+      aksi.append(bayar);
+    }
+    const ubah = buat('button', 'Ubah');
+    ubah.onclick = () => {
+      idHutang = h.id;
+      el('hutangNama').value = h.perusahaan;
+      el('hutangNomor').value = h.nomor || '';
+      el('hutangJumlah').value = h.jumlah;
+      el('hutangTempo').value = h.jatuhTempo;
+      el('hutangKet').value = h.ket || '';
+      el('tombolHutang').textContent = 'Simpan perubahan';
+      scrollTo(0, 0);
+    };
+    const hapus = buat('button', 'Hapus');
+    hapus.onclick = async () => {
+      if (!await jendela('Hapus catatan hutang ke ' + h.perusahaan + ' (' + rupiah(h.jumlah) + ')? Catatan pembayarannya ikut terhapus.', true)) return;
+      if (tulisHutang(bacaHutang().filter(x => x.id !== h.id))) tampilkanHutang();
+    };
+    aksi.append(ubah, hapus);
+    li.append(aksi);
+    daftar.append(li);
+  });
+}
+
+el('formHutang').onsubmit = e => {
+  e.preventDefault();
+  const data = bacaHutang();
+  const isi = {
+    perusahaan: el('hutangNama').value.trim().replace(/\s+/g, ' '),
+    nomor: el('hutangNomor').value.trim(),
+    jumlah: Number(el('hutangJumlah').value),
+    jatuhTempo: el('hutangTempo').value,
+    ket: el('hutangKet').value.trim()
+  };
+  if (!isi.perusahaan || !(isi.jumlah > 0) || !isi.jatuhTempo) return alert('Lengkapi nama perusahaan, jumlah, dan jatuh tempo');
+  if (idHutang) {
+    const t = data.find(x => x.id === idHutang);
+    if (isi.jumlah < sudahBayar(t)) return alert('Jumlah hutang tidak boleh lebih kecil dari yang sudah dibayar (' + rupiah(sudahBayar(t)) + ')');
+    Object.assign(t, isi);
+  } else {
+    data.push({ id: Date.now(), waktu: Date.now(), bayar: [], ...isi });
+  }
+  if (!tulisHutang(data)) return;
+  idHutang = null;
+  el('formHutang').reset();
+  el('tombolHutang').textContent = 'Simpan hutang';
+  tampilkanHutang();
+};
+el('modeBelum').onclick = () => { modeHutang = 'belum'; tampilkanHutang(); };
+el('modeLunas').onclick = () => { modeHutang = 'lunas'; tampilkanHutang(); };
+el('cariHutang').oninput = tampilkanHutang;
+
 function tampilkan() {
   isiKategori();
   gambarChip('chipBarang', tampilkan);
@@ -1292,7 +1462,7 @@ el('tombolReset').onclick = async () => {
   if (!await jendela('Reset akan mengosongkan barang, stok, riwayat, utang, dan nama warung di HP ini. Sudah simpan cadangan?', true)) return;
   if (!await jendela('Yakin hapus semua? Tindakan ini tidak bisa dibatalkan.', true)) return;
   try {
-    ['kasir_barang', 'kasir_riwayat', 'kasir_utang', 'kasir_cadangan', 'kasir_toko', 'kasir_kategori', 'kasir_tunda'].forEach(k => localStorage.removeItem(k));
+    ['kasir_barang', 'kasir_riwayat', 'kasir_utang', 'kasir_cadangan', 'kasir_toko', 'kasir_kategori', 'kasir_tunda', 'kasir_hutang'].forEach(k => localStorage.removeItem(k));
   } catch (e) { return alert('Data gagal dihapus'); }
   await jendela('Semua data sudah dikosongkan.');
   location.reload();
@@ -1301,7 +1471,7 @@ el('tombolReset').onclick = async () => {
 el('tombolBackup').onclick = () => {
   let riwayat = [];
   try { riwayat = JSON.parse(localStorage.getItem(KUNCI_RIWAYAT)) || []; } catch (e) {}
-  const isi = JSON.stringify({ barang, riwayat, utang: bacaUtang(), kategori: kategoriBuatan() });
+  const isi = JSON.stringify({ barang, riwayat, utang: bacaUtang(), kategori: kategoriBuatan(), hutang: bacaHutang() });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([isi], { type: 'text/plain' }));
   a.download = 'cadangan-kasir-' + new Date().toLocaleDateString('sv') + '.txt';
@@ -1320,6 +1490,7 @@ el('filePulih').onchange = async e => {
       localStorage.setItem(KUNCI_RIWAYAT, JSON.stringify(data.riwayat));
       if (Array.isArray(data.utang)) tulisUtang(data.utang);
       if (Array.isArray(data.kategori)) simpanKategori(data.kategori);
+      if (Array.isArray(data.hutang)) tulisHutang(data.hutang);
       barang = data.barang;
       simpan();
       batalUbah();
@@ -1337,6 +1508,7 @@ document.querySelectorAll('nav button').forEach(tombol => {
     document.querySelectorAll('nav button').forEach(t => t.classList.toggle('aktif', t === tombol));
     document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tombol.dataset.hal);
     if (tombol.dataset.hal === 'stok') tampilkanStok();
+    if (tombol.dataset.hal === 'hutang') { modeHutang = 'belum'; el('cariHutang').value = ''; tampilkanHutang(); }
     document.querySelector('nav').hidden = true;
     el('infoHome').hidden = true;
     el('kembaliMenu').hidden = false;

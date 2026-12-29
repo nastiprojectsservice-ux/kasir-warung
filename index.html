@@ -200,10 +200,29 @@
   .barisBon small { display: block; color: #51665b; }
   .barisBon > b { white-space: nowrap; }
   #ingatCek { background: #fff3cd; border: 2px solid #e0a800; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-weight: 700; text-align: center; }
+  #daftarUtang li.kartuUtang { display: block; white-space: normal; padding: 16px; border-radius: 20px; box-shadow: 0 4px 14px #0f6b4724; }
+  .kepalaUtang { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .kepalaUtang b { font-size: 18px; }
+  .kepalaUtang small { display: block; color: #51665b; }
+  .avatar { width: 46px; height: 46px; border-radius: 50%; background: #0f6b47; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; flex: none; }
+  .labelSisa { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: #51665b; }
+  .angkaSisa { font-size: 36px; font-weight: 800; color: #b3261e; line-height: 1.2; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .barUtang { height: 12px; border-radius: 6px; background: #e3ece7; overflow: hidden; margin-bottom: 4px; }
+  .barUtang i { display: block; height: 100%; background: #0f6b47; border-radius: 6px; }
+  .judulCicilan { font-weight: 700; margin: 14px 0 6px; }
+  .kotakTabel { max-height: 190px; overflow-y: auto; border: 1.5px solid #9cb8a8; border-radius: 10px; }
+  .tabelCicilan { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tabelCicilan th { position: sticky; top: 0; background: #0f6b47; color: #fff; padding: 7px 6px; text-align: left; }
+  .tabelCicilan td { padding: 7px 6px; border-top: 1px solid #cdd8d2; }
+  .tabelCicilan tr:nth-child(even) td { background: #f1f8f4; }
+  .tabelCicilan td:nth-child(n+3), .tabelCicilan th:nth-child(n+3) { text-align: right; white-space: nowrap; }
+  .tabelCicilan .naik { color: #b3261e; font-weight: 700; }
+  .tabelCicilan .turun { color: #0f6b47; font-weight: 700; }
+  #daftarUtang li .tombolTerima { width: 100%; margin-top: 12px; padding: 14px; font-size: 16px; background: #0f6b47; color: #fff; border-color: #0f6b47; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 40</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 41</small></span></header>
 <main>
 <div id="infoHome">
     <button id="peringatanHutang" hidden></button>
@@ -318,7 +337,8 @@
       <button>Tambah utang</button>
     </form>
     <datalist id="pelanggan"></datalist>
-    <h2 id="totalUtang"></h2>
+    <div id="totalUtang" class="papan"></div>
+    <input id="cariUtang" type="search" placeholder="🔍 Cari nama pelanggan" style="margin-top:14px">
     <ul id="daftarUtang"></ul>
   </section>
   <section id="rekap" hidden>
@@ -893,35 +913,84 @@ function tampilkanUtang() {
   const orang = {};
   bacaUtang().forEach(u => {
     const k = kunciNama(u.nama);
-    orang[k] = orang[k] || { nama: u.nama, saldo: 0, catatan: [] };
-    orang[k].saldo += u.jumlah;
+    orang[k] = orang[k] || { nama: u.nama, catatan: [] };
     orang[k].catatan.push(u);
   });
   el('pelanggan').innerHTML = '';
   Object.values(orang).forEach(o => el('pelanggan').append(new Option(o.nama)));
-  const belum = Object.values(orang).filter(o => o.saldo > 0);
-  el('totalUtang').textContent = 'Total utang belum dibayar: ' + rupiah(belum.reduce((t, o) => t + o.saldo, 0));
+
+  const semua = Object.values(orang).map(o => {
+    o.catatan.sort((x, y) => x.waktu - y.waktu);
+    let saldo = 0, awal = 0, dibayar = 0, utangSiklus = 0;
+    o.catatan.forEach((u, n) => {
+      if (saldo <= 0 && u.jumlah > 0) { awal = n; dibayar = 0; utangSiklus = 0; }
+      saldo += u.jumlah;
+      if (u.jumlah > 0) utangSiklus += u.jumlah; else dibayar -= u.jumlah;
+      u.saldoSetelah = saldo;
+    });
+    return { ...o, saldo, dibayar, utangSiklus, siklus: o.catatan.slice(awal) };
+  }).filter(o => o.saldo > 0).sort((x, y) => y.saldo - x.saldo);
+
+  el('totalUtang').replaceChildren(
+    buat('div', 'Total utang belum dibayar'),
+    buat('strong', rupiah(semua.reduce((j, o) => j + o.saldo, 0))),
+    buat('div', '👥 ' + semua.length + ' pelanggan')
+  );
+
+  const kata = el('cariUtang').value.trim().toLowerCase();
+  const tampil = semua.filter(o => !kata || o.nama.toLowerCase().includes(kata));
   const daftar = el('daftarUtang');
   daftar.innerHTML = '';
-  if (!belum.length) daftar.textContent = 'Tidak ada utang.';
-  belum.forEach(o => {
-    const li = document.createElement('li');
-    li.textContent = o.nama + ': ' + rupiah(o.saldo) + '\n' + o.catatan.slice(-5).map(u =>
-      new Date(u.waktu).toLocaleDateString('id-ID') + (u.jumlah > 0 ? ' utang ' : ' bayar ') +
-      rupiah(Math.abs(u.jumlah)) + (u.ket ? ' (' + u.ket + ')' : '')).join('\n');
-    const bayar = document.createElement('button');
-    bayar.textContent = 'Terima pembayaran';
+  if (!tampil.length) daftar.textContent = semua.length ? 'Nama tidak ditemukan.' : 'Tidak ada utang. 🎉';
+
+  const tgl = w => new Date(w).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  tampil.forEach(o => {
+    const li = buat('li', '', 'kartuUtang');
+    const kepala = buat('div', '', 'kepalaUtang');
+    const nama = document.createElement('div');
+    nama.append(buat('b', o.nama), buat('small', 'Utang sejak ' + tgl(o.siklus[0].waktu)));
+    kepala.append(buat('div', o.nama.trim().charAt(0).toUpperCase(), 'avatar'), nama);
+
+    const persen = Math.min(100, Math.round(o.dibayar / o.utangSiklus * 100));
+    const bar = buat('div', '', 'barUtang');
+    const isi = document.createElement('i');
+    isi.style.width = persen + '%';
+    bar.append(isi);
+
+    const tabel = document.createElement('table');
+    tabel.className = 'tabelCicilan';
+    const kop = tabel.createTHead().insertRow();
+    ['Tanggal', 'Keterangan', 'Jumlah', 'Sisa'].forEach(t => kop.append(buat('th', t)));
+    const badan = tabel.createTBody();
+    o.siklus.forEach(u => {
+      const baris = badan.insertRow();
+      baris.append(
+        buat('td', tgl(u.waktu)),
+        buat('td', u.ket || (u.jumlah > 0 ? 'Utang' : 'Pembayaran')),
+        buat('td', (u.jumlah > 0 ? '+' : '−') + rupiah(Math.abs(u.jumlah)), u.jumlah > 0 ? 'naik' : 'turun'),
+        buat('td', rupiah(u.saldoSetelah))
+      );
+    });
+    const kotakTabel = buat('div', '', 'kotakTabel');
+    kotakTabel.append(tabel);
+
+    const bayar = buat('button', '💵 Terima pembayaran', 'tombolTerima');
     bayar.onclick = async () => {
-      const teks = await jendela('Jumlah dibayar ' + o.nama + ' (angka saja)', true, o.saldo);
+      const teks = await jendela('Jumlah dibayar ' + o.nama + ' (sisa ' + rupiah(o.saldo) + ')', true, o.saldo);
       if (teks === null) return;
-      const n = Number(teks);
-      if (!(n > 0 && n <= o.saldo)) return alert('Isi angka 1 sampai ' + o.saldo + ', tanpa titik');
-      if (catatUtang(o.nama, -n, '')) tampilkanUtang();
+      const rapi = String(teks).trim();
+      const n = Number(rapi.replace(/\./g, ''));
+      if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(rapi) || !(n > 0 && n <= o.saldo)) return alert('Isi angka 1 sampai ' + o.saldo);
+      if (catatUtang(o.nama, -n, n === o.saldo ? 'Pelunasan' : 'Cicilan')) tampilkanUtang();
     };
-    li.append(bayar);
+
+    li.append(kepala, buat('div', 'SISA UTANG', 'labelSisa'), buat('div', rupiah(o.saldo), 'angkaSisa'), bar,
+      buat('small', 'Sudah dibayar ' + rupiah(o.dibayar) + ' dari ' + rupiah(o.utangSiklus) + ' (' + persen + '%)'),
+      buat('div', '📋 Riwayat cicilan', 'judulCicilan'), kotakTabel, bayar);
     daftar.append(li);
   });
 }
+el('cariUtang').oninput = tampilkanUtang;
 
 let modeRekap = 'minggu';
 let geserRekap = 0; // 0 = sekarang, -1 = periode sebelumnya

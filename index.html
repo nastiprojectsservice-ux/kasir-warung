@@ -190,14 +190,17 @@
   #daftarHutang .aksiHutang { display: flex; gap: 6px; margin-top: 10px; }
   #daftarHutang .aksiHutang button { flex: 1; padding: 10px 4px; font-size: 14px; }
   #daftarHutang .aksiHutang button:first-child { background: #0f6b47; color: #fff; }
+  #infoHome small { display: block; margin-top: 4px; font-size: 12px; }
+  #peringatanModal { background: #fde4e1; color: #b3261e; font-weight: 700; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  #labaBayar { text-align: center; color: #51665b; margin-bottom: 10px; font-size: 14px; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 38</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 39</small></span></header>
 <main>
 <div id="infoHome">
     <button id="peringatanHutang" hidden></button>
-    <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong></button>
+    <button id="kartuOmzet">💰 Omzet hari ini<strong id="homeOmzet"></strong><small id="homeLaba"></small></button>
     <button id="kartuBelanja">🛍️ Perlu dibelanjakan<strong id="homeBelanja"></strong></button>
   </div>
 <nav>
@@ -218,6 +221,7 @@
     <form id="formBarang">
       <input id="nama" placeholder="Nama barang" required>
       <input id="harga" type="number" min="1" placeholder="Harga jual (Rp)" required>
+      <input id="hargaModal" type="number" min="1" placeholder="Harga modal (Rp), boleh kosong">
       <input id="hargaGrosir" type="number" min="1" placeholder="Harga grosir (Rp), boleh kosong">
       <select id="satuan">
         <option>pcs</option><option>bungkus</option><option>kg</option>
@@ -253,6 +257,8 @@
       <button id="tutupBayar" type="button" aria-label="Tutup">✕</button>
     </div>
     <div id="totalBayar"></div>
+    <div id="labaBayar"></div>
+    <div id="peringatanModal" hidden></div>
     <form id="formBayar">
       <input id="namaUtang" list="pelanggan" autocomplete="off" placeholder="👤 Nama pelanggan (wajib kalau utang)">
       <input id="bayar" type="number" min="0" placeholder="Uang bayar (Rp)" required>
@@ -508,7 +514,7 @@ function aturJumlah(i, jumlah) {
 function masukkan(b) {
   const ada = keranjang.find(i => i.id === b.id);
   if (ada) return aturJumlah(ada, ada.jumlah + 1);
-  keranjang.push({ id: b.id, nama: b.nama, satuan: b.satuan, harga: hargaDasar(b), hargaNormal: hargaDasar(b), grosir: pakaiGrosir(b), jumlah: 1, subtotal: hargaDasar(b) });
+  keranjang.push({ id: b.id, nama: b.nama, satuan: b.satuan, harga: hargaDasar(b), hargaNormal: hargaDasar(b), grosir: pakaiGrosir(b), jumlah: 1, subtotal: hargaDasar(b), modal: b.hargaModal > 0 ? b.hargaModal : undefined });
   tampilkanKeranjang();
 }
 
@@ -612,6 +618,11 @@ function tampilkanKeranjang() {
     const judul = document.createElement('b');
     judul.textContent = i.nama;
     info.append(judul, document.createElement('br'), teksJumlah(i) + ' × ' + rupiah(i.harga) + ' = ' + rupiah(i.subtotal));
+    if (i.modal !== undefined && i.subtotal < Math.round(i.modal * i.jumlah)) {
+      const w = buat('div', '⚠️ Di bawah modal (modal ' + rupiah(i.modal) + ' per ' + i.satuan + ')');
+      w.style.cssText = 'color:#b3261e;font-weight:700';
+      info.append(w);
+    }
     const hapus = document.createElement('button');
     hapus.textContent = 'Hapus';
     hapus.onclick = () => { keranjang.splice(n, 1); tampilkanKeranjang(); };
@@ -653,6 +664,12 @@ function tampilkanKeranjang() {
   });
   el('total').textContent = rupiah(totalBelanja());
   el('totalBayar').textContent = 'Total ' + rupiah(totalBelanja());
+  const rugi = keranjang.filter(i => i.modal !== undefined && i.subtotal < Math.round(i.modal * i.jumlah));
+  el('peringatanModal').hidden = !rugi.length;
+  el('peringatanModal').textContent = '⚠️ ' + rugi.length + ' barang dijual di bawah modal (rugi ' +
+    rupiah(rugi.reduce((j, i) => j - labaItem(i), 0)) + ')';
+  const lb = labaTransaksi({ item: keranjang });
+  el('labaBayar').textContent = lb.ada ? 'Perkiraan laba: ' + rupiah(lb.laba) + (lb.lengkap ? '' : ' (belum termasuk barang tanpa modal)') : '';
   el('barKeranjang').hidden = !keranjang.length;
   el('kosongkanKeranjang').hidden = !keranjang.length;
   perbaruiTunda();
@@ -761,13 +778,15 @@ function tampilkanRiwayat() {
   el('navTanggal').style.display = kata ? 'none' : '';
   const omzet = data.reduce((j, t) => j + t.total, 0);
   const diutang = data.reduce((j, t) => j + (t.utang || 0), 0);
+  const lbr = jumlahLaba(data);
   const cicilan = -bacaUtang().filter(u => u.jumlah < 0 && kodeTanggal(u.waktu) === tgl).reduce((j, u) => j + u.jumlah, 0);
   const judul = new Date(tgl + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   el('ringkasan').replaceChildren(
     buat('div', (tgl === hariIni ? 'Hari ini, ' : '') + judul),
     buat('strong', rupiah(omzet)),
     buat('div', '🧾 ' + data.length + ' transaksi'),
-    buat('div', '📒 Diutang: ' + rupiah(diutang) + ' · Cicilan masuk: ' + rupiah(cicilan))
+    buat('div', '📒 Diutang: ' + rupiah(diutang) + ' · Cicilan masuk: ' + rupiah(cicilan)),
+    buat('div', lbr.ada ? '📈 Laba: ' + rupiah(lbr.laba) + (lbr.lengkap ? '' : ' (sebagian, ada barang tanpa modal)') : '📈 Laba: isi harga modal dulu')
   );
 
   if (kata) el('ringkasan').replaceChildren(
@@ -791,6 +810,8 @@ function tampilkanRiwayat() {
     const batal = buat('button', 'Batalkan transaksi', 'hapusTrx');
     batal.onclick = () => batalkanTransaksi(t);
     li.append(kepala, buat('div', rupiah(t.total), 'nilai'));
+    const lt = labaTransaksi(t);
+    if (lt.ada) li.append(buat('small', 'Laba ' + rupiah(lt.laba) + (lt.lengkap ? '' : ' (sebagian)')));
     const pemesan = t.nama || namaDari[t.waktu];
     if (pemesan) li.append(buat('div', '👤 ' + pemesan, 'namaPembeli'));
     li.append(buat('small', 'No. ' + noStruk(t.waktu)));
@@ -904,19 +925,25 @@ function tampilkanRekap() {
   });
 
   const barangLaku = {};
-  let omzet = 0, jumlah = 0;
+  let omzet = 0, jumlah = 0, labaTotal = 0, labaAda = false, labaSebagian = false;
   riwayat.forEach(t => {
     const h = hari.find(x => x.kode === kodeTanggal(t.waktu));
     if (!h) return;
     h.total += t.total;
     omzet += t.total;
     jumlah++;
+    const lbt = labaTransaksi(t);
+    labaTotal += lbt.laba;
+    labaAda = labaAda || lbt.ada;
+    if (!lbt.lengkap) labaSebagian = true;
     t.item.forEach(i => {
       const k = i.nama.toLowerCase() + '|' + i.satuan;
-      barangLaku[k] = barangLaku[k] || { nama: i.nama, satuan: i.satuan, qty: 0, nilai: 0, kali: 0 };
+      barangLaku[k] = barangLaku[k] || { nama: i.nama, satuan: i.satuan, qty: 0, nilai: 0, kali: 0, laba: 0, adaModal: false };
       barangLaku[k].qty += i.jumlah;
       barangLaku[k].nilai += i.subtotal;
       barangLaku[k].kali++;
+      const lbi = labaItem(i);
+      if (lbi !== null) { barangLaku[k].laba += lbi; barangLaku[k].adaModal = true; }
     });
   });
 
@@ -929,7 +956,8 @@ function tampilkanRekap() {
     buat('div', modeRekap === 'minggu' ? tulis(hari[0].d) + ' sampai ' + tulis(hari[6].d) :
       awal.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })),
     buat('strong', rupiah(omzet)),
-    buat('div', jumlah + ' transaksi · rata-rata ' + rupiah(Math.round(omzet / (hariBerjualan || 1))) + ' per hari berjualan')
+    buat('div', jumlah + ' transaksi · rata-rata ' + rupiah(Math.round(omzet / (hariBerjualan || 1))) + ' per hari berjualan'),
+    buat('div', labaAda ? '📈 Laba: ' + rupiah(labaTotal) + (labaSebagian ? ' (sebagian, ada barang tanpa modal)' : '') : '📈 Laba: isi harga modal dulu')
   );
 
   const tertinggi = Math.max(1, ...hari.map(h => h.total));
@@ -948,7 +976,8 @@ function tampilkanRekap() {
     rincian.append(
       buat('span', 'Dibeli'), buat('span', b.kali + ' kali'),
       buat('span', 'Terjual'), buat('span', Math.round(b.qty * 1000) / 1000 + ' ' + b.satuan),
-      buat('span', 'Penjualan'), buat('span', rupiah(b.nilai))
+      buat('span', 'Penjualan'), buat('span', rupiah(b.nilai)),
+      ...(b.adaModal ? [buat('span', 'Laba'), buat('span', rupiah(b.laba))] : [])
     );
     li.append(buat('div', (['🥇', '🥈', '🥉'][n] || (n + 1) + '.') + ' ' + b.nama, 'namaLaris'), rincian);
     return li;
@@ -1036,6 +1065,8 @@ function tampilkanHome() {
   el('homeOmzet').textContent = rupiah(riwayat.filter(t => kodeTanggal(t.waktu) === hariIni).reduce((j, t) => j + t.total, 0));
   perbaruiTunda();
   perbaruiPeringatanHutang();
+  const lh = jumlahLaba(riwayat.filter(t => kodeTanggal(t.waktu) === hariIni));
+  el('homeLaba').textContent = lh.ada ? 'Laba ' + rupiah(lh.laba) : 'Isi modal untuk lihat laba';
   el('homeBelanja').textContent = barang.filter(menipis).length + ' barang';
 }
 
@@ -1360,6 +1391,25 @@ el('modeBelum').onclick = () => { modeHutang = 'belum'; tampilkanHutang(); };
 el('modeLunas').onclick = () => { modeHutang = 'lunas'; tampilkanHutang(); };
 el('cariHutang').oninput = tampilkanHutang;
 
+// laba = penjualan dikurangi modal (modal dicatat saat barang terjual)
+function labaItem(i) {
+  return i.modal === undefined || i.modal === null ? null : i.subtotal - Math.round(i.modal * i.jumlah);
+}
+function labaTransaksi(t) {
+  let laba = 0, ada = false, lengkap = true;
+  t.item.forEach(i => {
+    const x = labaItem(i);
+    if (x === null) lengkap = false; else { laba += x; ada = true; }
+  });
+  return { laba, ada, lengkap };
+}
+function jumlahLaba(daftar) {
+  return daftar.reduce((a, t) => {
+    const x = labaTransaksi(t);
+    return { laba: a.laba + x.laba, ada: a.ada || x.ada, lengkap: a.lengkap && x.lengkap };
+  }, { laba: 0, ada: false, lengkap: true });
+}
+
 function tampilkan() {
   isiKategori();
   gambarChip('chipBarang', tampilkan);
@@ -1384,6 +1434,7 @@ function tampilkan() {
     info.append(buat('b', b.nama), buat('small', b.satuan + ' · ' + kategoriBarang(b)));
     const harga = buat('div', rupiah(b.harga), 'selHarga');
     if (b.hargaGrosir) harga.append(buat('small', 'Grosir ' + rupiah(b.hargaGrosir)));
+    if (b.hargaModal) harga.append(buat('small', 'Modal ' + rupiah(b.hargaModal) + (b.harga >= b.hargaModal ? ' · untung ' + rupiah(b.harga - b.hargaModal) : ' · ⚠️ rugi')));
     const ubah = document.createElement('button');
     ubah.textContent = '✏️';
     ubah.setAttribute('aria-label', 'Ubah ' + b.nama);
@@ -1393,6 +1444,7 @@ function tampilkan() {
       el('harga').value = b.harga;
       el('satuan').value = b.satuan;
       el('hargaGrosir').value = b.hargaGrosir || '';
+      el('hargaModal').value = b.hargaModal || '';
       el('kategori').value = kategoriBarang(b);
       el('tombolSimpan').textContent = 'Simpan perubahan';
       scrollTo(0, 0);
@@ -1421,19 +1473,22 @@ function batalUbah() {
   el('tombolSimpan').textContent = 'Tambah barang';
 }
 
-el('formBarang').onsubmit = e => {
+el('formBarang').onsubmit = async e => {
   e.preventDefault();
   const data = {
     nama: el('nama').value.trim(),
     harga: Number(el('harga').value),
     satuan: el('satuan').value,
     hargaGrosir: Number(el('hargaGrosir').value) || 0,
+    hargaModal: Number(el('hargaModal').value) || 0,
     kategori: el('kategori').value
   };
   if (!data.nama) return;
   const rapikan = n => n.trim().replace(/\s+/g, ' ').toLowerCase();
   const kembar = barang.find(b => b.id !== idUbah && rapikan(b.nama) === rapikan(data.nama));
   if (kembar) return alert('Barang "' + kembar.nama + '" sudah ada. Gunakan tombol Ubah kalau mau mengganti harganya.');
+  if (data.hargaModal && (data.harga < data.hargaModal || (data.hargaGrosir && data.hargaGrosir < data.hargaModal)) &&
+      !await jendela('Harga jual lebih rendah dari harga modal (' + rupiah(data.hargaModal) + '), jadi barang ini rugi. Tetap simpan?', true)) return;
   if (idUbah) Object.assign(barang.find(b => b.id === idUbah), data);
   else barang.push({ id: Date.now(), ...data });
   simpan();

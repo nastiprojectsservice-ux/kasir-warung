@@ -193,10 +193,17 @@
   #infoHome small { display: block; margin-top: 4px; font-size: 12px; }
   #peringatanModal { background: #fde4e1; color: #b3261e; font-weight: 700; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
   #labaBayar { text-align: center; color: #51665b; margin-bottom: 10px; font-size: 14px; }
+  #bonBayar { border: 2px dashed #0f6b47; border-radius: 12px; padding: 10px; margin-bottom: 12px; max-height: 30vh; overflow-y: auto; background: #fbfdfc; }
+  .judulBon { font-weight: 800; margin-bottom: 6px; }
+  .barisBon { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px dotted #9cb8a8; }
+  .barisBon > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .barisBon small { display: block; color: #51665b; }
+  .barisBon > b { white-space: nowrap; }
+  #ingatCek { background: #fff3cd; border: 2px solid #e0a800; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-weight: 700; text-align: center; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 39</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 40</small></span></header>
 <main>
 <div id="infoHome">
     <button id="peringatanHutang" hidden></button>
@@ -259,6 +266,7 @@
     <div id="totalBayar"></div>
     <div id="labaBayar"></div>
     <div id="peringatanModal" hidden></div>
+    <div id="bonBayar"></div>
     <form id="formBayar">
       <input id="namaUtang" list="pelanggan" autocomplete="off" placeholder="👤 Nama pelanggan (wajib kalau utang)">
       <input id="bayar" type="number" min="0" placeholder="Uang bayar (Rp)" required>
@@ -269,6 +277,7 @@
         <button type="button" data-uang="100000">100.000</button>
       </div>
       <p id="kembali"></p>
+      <div id="ingatCek">⚠️ Cek kembali barang dan jumlahnya di bon sebelum menyelesaikan transaksi.</div>
       <button>Selesaikan transaksi</button>
       <details>
       <summary>Pelanggan berutang?</summary>
@@ -668,6 +677,19 @@ function tampilkanKeranjang() {
   el('peringatanModal').hidden = !rugi.length;
   el('peringatanModal').textContent = '⚠️ ' + rugi.length + ' barang dijual di bawah modal (rugi ' +
     rupiah(rugi.reduce((j, i) => j - labaItem(i), 0)) + ')';
+  el('bonBayar').replaceChildren(
+    buat('div', '🧾 Cek belanjaan (' + keranjang.length + ' item)', 'judulBon'),
+    ...keranjang.map((i, n) => {
+      const baris = buat('div', '', 'barisBon');
+      const kiri = document.createElement('div');
+      kiri.append(
+        buat('b', (n + 1) + '. ' + i.nama),
+        buat('small', teksJumlah(i) + ' × ' + rupiah(i.harga) + (i.grosir ? ' (grosir)' : i.harga !== i.hargaNormal ? ' (harga khusus)' : ''))
+      );
+      baris.append(kiri, buat('b', rupiah(i.subtotal)));
+      return baris;
+    })
+  );
   const lb = labaTransaksi({ item: keranjang });
   el('labaBayar').textContent = lb.ada ? 'Perkiraan laba: ' + rupiah(lb.laba) + (lb.lengkap ? '' : ' (belum termasuk barang tanpa modal)') : '';
   el('barKeranjang').hidden = !keranjang.length;

@@ -219,10 +219,25 @@
   .tabelCicilan .naik { color: #b3261e; font-weight: 700; }
   .tabelCicilan .turun { color: #0f6b47; font-weight: 700; }
   #daftarUtang li .tombolTerima { width: 100%; margin-top: 12px; padding: 14px; font-size: 16px; background: #0f6b47; color: #fff; border-color: #0f6b47; }
+  .barisKode { display: flex; gap: 8px; }
+  .barisKode input { flex: 1; }
+  form .barisKode button { width: auto; padding: 0 16px; margin-bottom: 8px; background: #fff; color: #0f6b47; border: 1.5px solid #0f6b47; }
+  #scanJual { width: 100%; margin-bottom: 8px; padding: 14px; background: #0f6b47; color: #fff; }
+  #pemindai { position: fixed; inset: 0; z-index: 25; background: #000; display: flex; flex-direction: column; }
+  .areaVideo { position: relative; flex: 1; min-height: 0; }
+  #videoPemindai { width: 100%; height: 100%; object-fit: cover; }
+  .bingkaiScan { position: absolute; left: 8%; right: 8%; top: 32%; height: 30%; border: 3px solid #ffc53d; border-radius: 14px; box-shadow: 0 0 0 100vmax #0004; }
+  .panelScan { background: #fff; padding: 12px 14px 16px; }
+  #statusPemindai { font-weight: 700; margin-bottom: 8px; min-height: 22px; }
+  .manualKode { display: flex; gap: 8px; margin: 8px 0; }
+  .manualKode input { flex: 1; margin: 0; }
+  .panelScan button { padding: 12px; }
+  #daftarBaru, #tutupPemindai { width: 100%; }
+  #tutupPemindai { background: #0f6b47; color: #fff; }
 </style>
 </head>
 <body>
-<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 41</small></span></header>
+<header><button id="kembaliMenu" hidden>‹ Menu</button><img src="logo-192.png" alt="Logo Maretong" width="44" height="44"><span class="merek">Maretong<small>Aplikasi kasir pintar · versi 42</small></span></header>
 <main>
 <div id="infoHome">
     <button id="peringatanHutang" hidden></button>
@@ -246,6 +261,10 @@
   <section id="barang" hidden>
     <form id="formBarang">
       <input id="nama" placeholder="Nama barang" required>
+      <div class="barisKode">
+        <input id="kodeBarang" inputmode="numeric" placeholder="Kode barcode (boleh kosong)">
+        <button type="button" id="scanKode">📷 Scan</button>
+      </div>
       <input id="harga" type="number" min="1" placeholder="Harga jual (Rp)" required>
       <input id="hargaModal" type="number" min="1" placeholder="Harga modal (Rp), boleh kosong">
       <input id="hargaGrosir" type="number" min="1" placeholder="Harga grosir (Rp), boleh kosong">
@@ -268,6 +287,7 @@
       <button id="lihatTunda" type="button" hidden></button>
     </div>
     <h2>1. Pilih barang</h2>
+    <button id="scanJual" type="button">📷 Scan barcode barang</button>
     <input id="cariJual" type="search" placeholder="Cari nama barang">
     <div id="chipJual" class="chip"></div>
     <div id="pilihan"></div>
@@ -389,6 +409,18 @@
     <p><button id="tombolReset">🗑️ Reset semua data</button></p>
   </section>
 </main>
+<div id="pemindai" hidden>
+  <div class="areaVideo"><video id="videoPemindai" playsinline muted></video><div class="bingkaiScan"></div></div>
+  <div class="panelScan">
+    <div id="statusPemindai"></div>
+    <button id="daftarBaru" type="button" hidden>➕ Daftarkan barcode ini ke barang</button>
+    <div class="manualKode">
+      <input id="kodeManual" inputmode="numeric" placeholder="Atau ketik nomor barcode">
+      <button id="okKode" type="button">OK</button>
+    </div>
+    <button id="tutupPemindai" type="button">Selesai</button>
+  </div>
+</div>
 <div id="struk" hidden>
   <div class="kotak">
     <pre id="isiStruk"></pre>
@@ -486,7 +518,7 @@ function aturGrosir(aktif) {
 function isiPilihan() {
   const posisi = el('pilihan').scrollTop;
   const kata = el('cariJual').value.trim().toLowerCase();
-  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipJual', kata));
+  const hasil = barang.filter(b => (b.nama.toLowerCase().includes(kata) || (b.kode || '').includes(kata)) && sesuai(b, 'chipJual', kata));
   gambarChip('chipJual', isiPilihan);
   const kotak = el('pilihan');
   kotak.innerHTML = '';
@@ -1113,7 +1145,7 @@ function tampilkanStok() {
   const kata = el('cariStok').value.trim().toLowerCase();
   gambarChip('chipStok', tampilkanStok);
   const urutan = b => menipis(b) ? 0 : b.stok === undefined ? 2 : 1;
-  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipStok', kata))
+  const hasil = barang.filter(b => (b.nama.toLowerCase().includes(kata) || (b.kode || '').includes(kata)) && sesuai(b, 'chipStok', kata))
     .sort((a, b) => urutan(a) - urutan(b) || a.nama.localeCompare(b.nama));
   const daftar = el('daftarStok');
   daftar.innerHTML = '';
@@ -1501,6 +1533,121 @@ function jumlahLaba(daftar) {
   }, { laba: 0, ada: false, lengkap: true });
 }
 
+let aliranKamera = null, pembacaZxing = null, pemindaiAktif = false, saatKode = null;
+let kodeAkhir = '', waktuAkhir = 0, kodeBelumTerdaftar = '';
+const statusScan = teks => { el('statusPemindai').textContent = teks; };
+
+function muatSkrip(url) {
+  return new Promise((selesai, gagal) => {
+    const sk = document.createElement('script');
+    sk.src = url;
+    sk.crossOrigin = 'anonymous';
+    sk.onload = selesai;
+    sk.onerror = () => gagal(new Error('butuh internet untuk memuat pemindai'));
+    document.head.append(sk);
+  });
+}
+
+function tanganiKode(mentah, paksa) {
+  const kode = String(mentah).trim();
+  if (!kode || !saatKode) return;
+  if (!paksa && kode === kodeAkhir && Date.now() - waktuAkhir < 2000) return;
+  kodeAkhir = kode;
+  waktuAkhir = Date.now();
+  if (navigator.vibrate) navigator.vibrate(60);
+  saatKode(kode);
+}
+
+function tutupPemindai() {
+  pemindaiAktif = false;
+  if (pembacaZxing) { try { pembacaZxing.reset(); } catch (e) {} pembacaZxing = null; }
+  if (aliranKamera) { aliranKamera.getTracks().forEach(t => t.stop()); aliranKamera = null; }
+  el('videoPemindai').srcObject = null;
+  el('pemindai').hidden = true;
+}
+
+async function bukaPemindai(callback) {
+  saatKode = callback;
+  pemindaiAktif = true;
+  kodeAkhir = '';
+  kodeBelumTerdaftar = '';
+  el('daftarBaru').hidden = true;
+  el('kodeManual').value = '';
+  el('pemindai').hidden = false;
+  statusScan('Mengaktifkan kamera...');
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('kamera tidak didukung browser ini');
+    const video = el('videoPemindai');
+    if ('BarcodeDetector' in window) {
+      let format = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+      try { const dukung = await BarcodeDetector.getSupportedFormats(); format = format.filter(f => dukung.includes(f)); } catch (e) {}
+      const detektor = new BarcodeDetector(format.length ? { formats: format } : undefined);
+      aliranKamera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (!pemindaiAktif) { tutupPemindai(); return; }
+      video.srcObject = aliranKamera;
+      await video.play();
+      statusScan('Arahkan kamera ke barcode');
+      const putar = async () => {
+        if (!pemindaiAktif) return;
+        try { const hasil = await detektor.detect(video); if (hasil.length) tanganiKode(hasil[0].rawValue); } catch (e) {}
+        setTimeout(putar, 200);
+      };
+      putar();
+    } else {
+      statusScan('Memuat pemindai...');
+      await muatSkrip('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');
+      if (!pemindaiAktif) return;
+      pembacaZxing = new ZXing.BrowserMultiFormatReader();
+      await pembacaZxing.decodeFromVideoDevice(null, 'videoPemindai', hasil => { if (hasil) tanganiKode(hasil.getText()); });
+      statusScan('Arahkan kamera ke barcode');
+    }
+  } catch (e) {
+    statusScan('Kamera belum bisa dipakai (' + (e.message || e.name) + '). Izinkan kamera di pengaturan Chrome, atau ketik nomor barcode di bawah.');
+  }
+}
+
+function saatScanJual(kode) {
+  const b = barang.find(x => x.kode === kode);
+  if (b) {
+    el('daftarBaru').hidden = true;
+    masukkan(b);
+    statusScan('✓ ' + b.nama + ' · 🛒 ' + keranjang.length + ' item');
+  } else {
+    kodeBelumTerdaftar = kode;
+    el('daftarBaru').hidden = false;
+    statusScan('❓ Barcode ' + kode + ' belum terdaftar');
+  }
+}
+
+el('scanJual').onclick = () => bukaPemindai(saatScanJual);
+el('scanKode').onclick = () => bukaPemindai(kode => {
+  const sama = barang.find(b => b.kode === kode && b.id !== idUbah);
+  if (sama) return statusScan('⚠️ Barcode ini sudah dipakai: ' + sama.nama);
+  el('kodeBarang').value = kode;
+  tutupPemindai();
+});
+el('tutupPemindai').onclick = tutupPemindai;
+el('okKode').onclick = () => { tanganiKode(el('kodeManual').value, true); el('kodeManual').value = ''; };
+el('kodeManual').onkeydown = e => { if (e.key === 'Enter') el('okKode').click(); };
+el('daftarBaru').onclick = () => {
+  const kode = kodeBelumTerdaftar;
+  tutupPemindai();
+  bukaMenu('barang');
+  el('kodeBarang').value = kode;
+  el('nama').focus();
+};
+// Scanner barcode Bluetooth/USB bekerja seperti keyboard
+el('kodeBarang').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+el('cariJual').onkeydown = e => {
+  if (e.key !== 'Enter') return;
+  const b = barang.find(x => x.kode && x.kode === el('cariJual').value.trim());
+  if (!b) return;
+  e.preventDefault();
+  masukkan(b);
+  el('cariJual').value = '';
+  isiPilihan();
+};
+
 function tampilkan() {
   isiKategori();
   gambarChip('chipBarang', tampilkan);
@@ -1511,7 +1658,7 @@ function tampilkan() {
   const kata = el('cari').value.toLowerCase();
   const daftar = el('daftar');
   daftar.innerHTML = '';
-  const hasil = barang.filter(b => b.nama.toLowerCase().includes(kata) && sesuai(b, 'chipBarang', kata));
+  const hasil = barang.filter(b => (b.nama.toLowerCase().includes(kata) || (b.kode || '').includes(kata)) && sesuai(b, 'chipBarang', kata));
   if (hasil.length === 0) {
     daftar.textContent = barang.length ? 'Barang tidak ditemukan.' : 'Belum ada barang. Isi form di atas.';
     return;
@@ -1522,7 +1669,7 @@ function tampilkan() {
   hasil.forEach(b => {
     const li = document.createElement('li');
     const info = document.createElement('span');
-    info.append(buat('b', b.nama), buat('small', b.satuan + ' · ' + kategoriBarang(b)));
+    info.append(buat('b', b.nama), buat('small', b.satuan + ' · ' + kategoriBarang(b) + (b.kode ? ' · 🔖' + b.kode : '')));
     const harga = buat('div', rupiah(b.harga), 'selHarga');
     if (b.hargaGrosir) harga.append(buat('small', 'Grosir ' + rupiah(b.hargaGrosir)));
     if (b.hargaModal) harga.append(buat('small', 'Modal ' + rupiah(b.hargaModal) + (b.harga >= b.hargaModal ? ' · untung ' + rupiah(b.harga - b.hargaModal) : ' · ⚠️ rugi')));
@@ -1536,6 +1683,7 @@ function tampilkan() {
       el('satuan').value = b.satuan;
       el('hargaGrosir').value = b.hargaGrosir || '';
       el('hargaModal').value = b.hargaModal || '';
+      el('kodeBarang').value = b.kode || '';
       el('kategori').value = kategoriBarang(b);
       el('tombolSimpan').textContent = 'Simpan perubahan';
       scrollTo(0, 0);
@@ -1572,12 +1720,15 @@ el('formBarang').onsubmit = async e => {
     satuan: el('satuan').value,
     hargaGrosir: Number(el('hargaGrosir').value) || 0,
     hargaModal: Number(el('hargaModal').value) || 0,
-    kategori: el('kategori').value
+    kategori: el('kategori').value,
+    kode: el('kodeBarang').value.trim()
   };
   if (!data.nama) return;
   const rapikan = n => n.trim().replace(/\s+/g, ' ').toLowerCase();
   const kembar = barang.find(b => b.id !== idUbah && rapikan(b.nama) === rapikan(data.nama));
   if (kembar) return alert('Barang "' + kembar.nama + '" sudah ada. Gunakan tombol Ubah kalau mau mengganti harganya.');
+  const kodeSama = data.kode && barang.find(b => b.id !== idUbah && b.kode === data.kode);
+  if (kodeSama) return alert('Barcode itu sudah dipakai oleh "' + kodeSama.nama + '"');
   if (data.hargaModal && (data.harga < data.hargaModal || (data.hargaGrosir && data.hargaGrosir < data.hargaModal)) &&
       !await jendela('Harga jual lebih rendah dari harga modal (' + rupiah(data.hargaModal) + '), jadi barang ini rugi. Tetap simpan?', true)) return;
   if (idUbah) Object.assign(barang.find(b => b.id === idUbah), data);
@@ -1590,6 +1741,7 @@ el('formBarang').onsubmit = async e => {
 el('cari').oninput = tampilkan;
 
 function keHome() {
+  tutupPemindai();
   el('jendelaTunda').hidden = true;
   el('jendelaBayar').hidden = true;
   el('struk').hidden = true;
